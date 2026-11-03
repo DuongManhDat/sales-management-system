@@ -1,25 +1,36 @@
 package com.shop.controller;
 
+import com.shop.control.PaginationControl;
 import com.shop.dao.InvoiceDao;
+import com.shop.dao.ReturnInvoiceDao;
 import com.shop.model.Customer;
 import com.shop.model.Invoice;
-import com.shop.control.PaginationControl;
+import com.shop.model.ReturnInvoice;
 import com.shop.model.common.PageResult;
 import com.shop.util.FormatterUtil;
+import com.shop.util.StatusBadge;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.concurrent.Task;
 import javafx.fxml.FXML;
+import javafx.fxml.FXMLLoader;
+import javafx.scene.Parent;
+import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.control.cell.PropertyValueFactory;
-import javafx.scene.layout.BorderPane;
+import javafx.stage.Modality;
 import javafx.stage.Stage;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
 import java.sql.SQLException;
 import java.util.List;
 
 public class CustomerDetailController {
+
+    private static final Logger log = LoggerFactory.getLogger(CustomerDetailController.class);
 
     @FXML private Label lblCustomerName;
     @FXML private Label lblCode;
@@ -34,6 +45,9 @@ public class CustomerDetailController {
     @FXML private Label lblTotalSales;
     @FXML private Label lblTotalDebt;
 
+    @FXML private TabPane tabPaneCustomerHistory;
+
+    // Invoices Tab
     @FXML private TableView<Invoice> invoiceTable;
     @FXML private Button btnPaymentHistory;
     @FXML private TableColumn<Invoice, String> colInvoiceCode;
@@ -46,22 +60,44 @@ public class CustomerDetailController {
     private int currentInvoicePage = 1;
     private static final int INVOICE_PAGE_SIZE = 7;
 
+    // Returns Tab
+    @FXML private TableView<ReturnInvoice> returnInvoiceTable;
+    @FXML private TableColumn<ReturnInvoice, String> colReturnCode;
+    @FXML private TableColumn<ReturnInvoice, String> colReturnInvoiceCode;
+    @FXML private TableColumn<ReturnInvoice, String> colReturnDate;
+    @FXML private TableColumn<ReturnInvoice, String> colReturnStatus;
+    @FXML private PaginationControl returnPaginationControl;
+    private int currentReturnPage = 1;
+    private static final int RETURN_PAGE_SIZE = 7;
+
     private Customer currentCustomer;
     private InvoiceDao invoiceDao;
+    private ReturnInvoiceDao returnInvoiceDao;
     private ObservableList<Invoice> invoiceList;
+    private ObservableList<ReturnInvoice> returnInvoiceList;
     private Runnable onBackAction;
     private Runnable onEditAction;
 
     @FXML
     public void initialize() {
         invoiceDao = new InvoiceDao();
+        returnInvoiceDao = new ReturnInvoiceDao();
         invoiceList = FXCollections.observableArrayList();
+        returnInvoiceList = FXCollections.observableArrayList();
         
         setupTable();
+        setupReturnTable();
+
         paginationControl.setPageSize(INVOICE_PAGE_SIZE);
         paginationControl.setOnPageChangeListener(page -> {
             this.currentInvoicePage = page;
             loadInvoices();
+        });
+
+        returnPaginationControl.setPageSize(RETURN_PAGE_SIZE);
+        returnPaginationControl.setOnPageChangeListener(page -> {
+            this.currentReturnPage = page;
+            loadReturnInvoices();
         });
     }
     
@@ -72,6 +108,7 @@ public class CustomerDetailController {
         
         populateCustomerInfo();
         loadInvoices();
+        loadReturnInvoices();
     }
 
     private void setupTable() {
@@ -123,7 +160,7 @@ public class CustomerDetailController {
         });
 
         colInvoiceStatus.setCellValueFactory(data -> new SimpleStringProperty(FormatterUtil.formatInvoiceStatus(data.getValue())));
-        colInvoiceStatus.setCellFactory(com.shop.util.StatusBadge.createCellFactory());
+        colInvoiceStatus.setCellFactory(StatusBadge.createCellFactory());
         
         invoiceTable.setItems(invoiceList);
 
@@ -132,68 +169,155 @@ public class CustomerDetailController {
                 invoiceTable.getSelectionModel().selectedItemProperty().isNull()
         );
 
-        // Double click vào hóa đơn để xem chi tiết hóa đơn
         invoiceTable.setRowFactory(tv -> {
             TableRow<Invoice> row = new TableRow<>();
             row.setOnMouseClicked(event -> {
                 if (event.getClickCount() == 2 && (!row.isEmpty())) {
-                    openInvoiceDetailDialog(row.getItem());
+                    Invoice rowData = row.getItem();
+                    openInvoiceDetailDialog(rowData);
                 }
             });
             return row;
         });
     }
 
+    private void setupReturnTable() {
+        colReturnCode.setCellValueFactory(new PropertyValueFactory<>("code"));
+        colReturnInvoiceCode.setCellValueFactory(new PropertyValueFactory<>("invoiceCode"));
+        colReturnDate.setCellValueFactory(data -> new SimpleStringProperty(
+                FormatterUtil.formatDateToDdMmYyyy(data.getValue().getReturnDate())
+        ));
+        colReturnStatus.setCellValueFactory(data -> {
+            String status = data.getValue().getStatus();
+            String displayStatus = status;
+            if ("COMPLETED".equalsIgnoreCase(status) || "Hoàn tất".equalsIgnoreCase(status)) {
+                displayStatus = "Hoàn tất";
+            } else if ("CANCELED".equalsIgnoreCase(status) || "CANCELLED".equalsIgnoreCase(status) || "Đã hủy".equalsIgnoreCase(status)) {
+                displayStatus = "Đã hủy";
+            }
+            return new SimpleStringProperty(displayStatus);
+        });
+
+        colReturnStatus.setCellFactory(column -> new TableCell<ReturnInvoice, String>() {
+            @Override
+            protected void updateItem(String item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || item == null) {
+                    setText(null);
+                    setGraphic(null);
+                } else {
+                    Label lbl = new Label(item);
+                    lbl.getStyleClass().add("badge-status");
+                    if ("Hoàn tất".equals(item)) {
+                        lbl.getStyleClass().add("badge-status-active");
+                    } else {
+                        lbl.getStyleClass().add("badge-status-danger");
+                    }
+                    setGraphic(lbl);
+                    setText(null);
+                    setStyle("-fx-alignment: CENTER;");
+                }
+            }
+        });
+
+        returnInvoiceTable.setRowFactory(tv -> {
+            TableRow<ReturnInvoice> row = new TableRow<>();
+            row.setOnMouseClicked(event -> {
+                if (event.getClickCount() == 2 && (!row.isEmpty())) {
+                    ReturnInvoice rowData = row.getItem();
+                    openReturnDetailDialog(rowData);
+                }
+            });
+            return row;
+        });
+
+        returnInvoiceTable.setItems(returnInvoiceList);
+    }
+
+    private void openReturnDetailDialog(ReturnInvoice returnInvoice) {
+        if (returnInvoice == null) return;
+        try {
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("/fxml/return-detail-dialog.fxml"));
+            Parent root = loader.load();
+
+            ReturnDetailController controller = loader.getController();
+            controller.setReturnInvoice(returnInvoice);
+
+            Stage stage = new Stage();
+            stage.initModality(Modality.APPLICATION_MODAL);
+            if (returnInvoiceTable != null && returnInvoiceTable.getScene() != null) {
+                stage.initOwner(returnInvoiceTable.getScene().getWindow());
+            }
+            stage.setTitle("Chi tiết Phiếu Trả Hàng - " + returnInvoice.getCode());
+
+            javafx.geometry.Rectangle2D screenBounds = javafx.stage.Screen.getPrimary().getVisualBounds();
+            double popupWidth = screenBounds.getWidth() * 0.8;
+            double popupHeight = Math.min(screenBounds.getHeight() * 0.85, 750);
+
+            Scene scene = new Scene(root, popupWidth, popupHeight);
+            if (getClass().getResource("/css/app.css") != null) {
+                scene.getStylesheets().add(getClass().getResource("/css/app.css").toExternalForm());
+            }
+            stage.setScene(scene);
+            stage.showAndWait();
+
+            if (controller.isDataChanged()) {
+                loadReturnInvoices();
+            }
+        } catch (IOException e) {
+            log.error("Lỗi khi mở dialog chi tiết phiếu trả hàng: {}", e.getMessage(), e);
+            Alert alert = new Alert(Alert.AlertType.ERROR);
+            alert.setTitle("Lỗi");
+            alert.setHeaderText(null);
+            alert.setContentText("Không thể mở chi tiết phiếu trả hàng: " + e.getMessage());
+            alert.showAndWait();
+        }
+    }
+
     @FXML
     private void handleOpenPaymentHistory() {
         Invoice selected = invoiceTable.getSelectionModel().getSelectedItem();
-        if (selected == null) {
-            Alert alert = new Alert(Alert.AlertType.WARNING);
-            alert.setTitle("Chưa chọn hóa đơn");
-            alert.setHeaderText(null);
-            alert.setContentText("Vui lòng chọn một hóa đơn từ bảng để xem lịch sử thanh toán hoặc thu nợ.");
-            alert.showAndWait();
-            return;
+        if (selected != null) {
+            openPaymentHistoryDialog(selected);
         }
-        openPaymentHistoryDialog(selected);
     }
 
     private void openInvoiceDetailDialog(Invoice invoice) {
         if (invoice == null) return;
         try {
-            javafx.fxml.FXMLLoader loader = new javafx.fxml.FXMLLoader(getClass().getResource("/fxml/invoice-detail-dialog.fxml"));
-            javafx.scene.Parent root = loader.load();
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("/fxml/invoice-detail-dialog.fxml"));
+            Parent root = loader.load();
             InvoiceDetailController controller = loader.getController();
             controller.setInvoice(invoice);
 
             Stage stage = new Stage();
             stage.setTitle("Chi tiết hóa đơn - " + invoice.getCode());
-            stage.initModality(javafx.stage.Modality.APPLICATION_MODAL);
+            stage.initModality(Modality.APPLICATION_MODAL);
             if (invoiceTable.getScene() != null) {
                 stage.initOwner(invoiceTable.getScene().getWindow());
             }
-            stage.setScene(new javafx.scene.Scene(root));
+            stage.setScene(new Scene(root));
             stage.showAndWait();
         } catch (Exception e) {
-            e.printStackTrace();
+            log.error("Lỗi khi mở chi tiết hóa đơn: {}", e.getMessage(), e);
         }
     }
 
     private void openPaymentHistoryDialog(Invoice invoice) {
         if (invoice == null) return;
         try {
-            javafx.fxml.FXMLLoader loader = new javafx.fxml.FXMLLoader(getClass().getResource("/fxml/invoice-payment-history-dialog.fxml"));
-            javafx.scene.Parent root = loader.load();
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("/fxml/invoice-payment-history-dialog.fxml"));
+            Parent root = loader.load();
             InvoicePaymentHistoryController controller = loader.getController();
             controller.setInvoice(invoice);
 
             Stage stage = new Stage();
             stage.setTitle("Lịch sử thanh toán & Thu nợ - " + invoice.getCode());
-            stage.initModality(javafx.stage.Modality.APPLICATION_MODAL);
+            stage.initModality(Modality.APPLICATION_MODAL);
             if (invoiceTable.getScene() != null) {
                 stage.initOwner(invoiceTable.getScene().getWindow());
             }
-            stage.setScene(new javafx.scene.Scene(root));
+            stage.setScene(new Scene(root));
             stage.showAndWait();
 
             // Nếu đã thực hiện thu nợ, tải lại danh sách hóa đơn và tổng nợ của khách hàng
@@ -201,7 +325,7 @@ public class CustomerDetailController {
                 loadInvoices();
             }
         } catch (Exception e) {
-            e.printStackTrace();
+            log.error("Lỗi khi mở lịch sử thanh toán: {}", e.getMessage(), e);
         }
     }
 
@@ -240,6 +364,7 @@ public class CustomerDetailController {
     }
 
     private void loadInvoices() {
+        if (currentCustomer == null) return;
         Task<PageResult<Invoice>> loadTask = new Task<PageResult<Invoice>>() {
             @Override
             protected PageResult<Invoice> call() throws Exception {
@@ -260,14 +385,36 @@ public class CustomerDetailController {
                 lblTotalSales.setText(String.format("%,d đ", totalSales));
                 lblTotalDebt.setText(String.format("%,d đ", totalDebt));
             } catch (SQLException ex) {
-                ex.printStackTrace();
+                log.error("Lỗi tính tổng hóa đơn: {}", ex.getMessage(), ex);
             }
         });
         
         loadTask.setOnFailed(e -> {
-            e.getSource().getException().printStackTrace();
+            log.error("Lỗi khi tải danh sách hóa đơn: {}", e.getSource().getException().getMessage(), e.getSource().getException());
         });
         
+        new Thread(loadTask).start();
+    }
+
+    private void loadReturnInvoices() {
+        if (currentCustomer == null) return;
+        Task<PageResult<ReturnInvoice>> loadTask = new Task<PageResult<ReturnInvoice>>() {
+            @Override
+            protected PageResult<ReturnInvoice> call() throws Exception {
+                return returnInvoiceDao.findPagedByCustomerId(currentCustomer.getId(), currentReturnPage, RETURN_PAGE_SIZE);
+            }
+        };
+
+        loadTask.setOnSucceeded(e -> {
+            PageResult<ReturnInvoice> result = loadTask.getValue();
+            returnInvoiceList.setAll(result.getItems());
+            returnPaginationControl.updateState(result.getPageIndex(), result.getPageSize(), result.getTotalItems());
+        });
+
+        loadTask.setOnFailed(e -> {
+            log.error("Lỗi khi tải danh sách phiếu trả hàng: {}", e.getSource().getException().getMessage(), e.getSource().getException());
+        });
+
         new Thread(loadTask).start();
     }
 

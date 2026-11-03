@@ -188,6 +188,43 @@ public class ReturnInvoiceDao {
         return new com.shop.model.common.PageResult<>(list, page, pageSize, totalItems);
     }
 
+    public com.shop.model.common.PageResult<ReturnInvoice> findPagedByCustomerId(int customerId, int page, int pageSize) throws SQLException {
+        String baseSql = " FROM return_invoices ri " +
+                         "LEFT JOIN invoices i ON ri.invoice_id = i.id " +
+                         "LEFT JOIN customers c ON ri.customer_id = c.id " +
+                         "WHERE ri.customer_id = ?";
+
+        String countSql = "SELECT COUNT(*)" + baseSql;
+        int totalItems = 0;
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(countSql)) {
+            pstmt.setInt(1, customerId);
+            try (ResultSet rs = pstmt.executeQuery()) {
+                if (rs.next()) {
+                    totalItems = rs.getInt(1);
+                }
+            }
+        }
+
+        List<ReturnInvoice> list = new ArrayList<>();
+        int offset = (Math.max(1, page) - 1) * pageSize;
+        String dataSql = "SELECT ri.*, i.code AS invoice_code, c.name AS customer_name" + baseSql + " ORDER BY ri.id DESC LIMIT ? OFFSET ?";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(dataSql)) {
+            pstmt.setInt(1, customerId);
+            pstmt.setInt(2, pageSize);
+            pstmt.setInt(3, offset);
+
+            try (ResultSet rs = pstmt.executeQuery()) {
+                while (rs.next()) {
+                    list.add(mapResultSetToReturnInvoice(rs));
+                }
+            }
+        }
+
+        return new com.shop.model.common.PageResult<>(list, page, pageSize, totalItems);
+    }
+
     public void updateStatus(Connection conn, int returnInvoiceId, String status, String canceledAt) throws SQLException {
         String query = "UPDATE return_invoices SET status = ?, canceled_at = ? WHERE id = ?";
         try (PreparedStatement pstmt = conn.prepareStatement(query)) {
