@@ -84,8 +84,14 @@
                         <!-- Tab 1: Invoices -->
                         <Tab text="Lịch sử mua hàng">
                             <VBox spacing="16" style="-fx-padding: 16 0 0 0;" VBox.vgrow="ALWAYS">
-                                <HBox alignment="CENTER_LEFT" spacing="12">
-                                    <Label text="Danh sách hóa đơn" style="-fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: #111111;"/>
+                                <!-- Filter Toolbar for Invoices -->
+                                <HBox alignment="CENTER_LEFT" spacing="10">
+                                    <TextField fx:id="txtFilterInvoiceCode" promptText="Lọc mã HĐ..." prefWidth="130" styleClass="flat-input"/>
+                                    <DatePicker fx:id="dpFilterInvoiceDate" promptText="Ngày tạo (dd/MM/yyyy)" prefWidth="160" styleClass="flat-input"/>
+                                    <Button text="✕" onAction="#handleClearInvoiceDate" styleClass="btn-icon-square">
+                                        <tooltip><Tooltip text="Bỏ chọn lọc ngày"/></tooltip>
+                                    </Button>
+                                    <ComboBox fx:id="cbFilterInvoiceStatus" prefWidth="150" promptText="Trạng thái" styleClass="flat-input"/>
                                     <Region HBox.hgrow="ALWAYS"/>
                                     <Button fx:id="btnPaymentHistory" text="Lịch sử &amp; Thu nợ" onAction="#handleOpenPaymentHistory" styleClass="btn-primary" style="-fx-background-color: #047857; -fx-text-fill: white; -fx-padding: 6 14; -fx-font-weight: bold;"/>
                                 </HBox>
@@ -114,8 +120,15 @@
                         <!-- Tab 2: Returns -->
                         <Tab text="Lịch sử trả hàng">
                             <VBox spacing="16" style="-fx-padding: 16 0 0 0;" VBox.vgrow="ALWAYS">
-                                <HBox alignment="CENTER_LEFT" spacing="12">
-                                    <Label text="Danh sách trả hàng" style="-fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: #111111;"/>
+                                <!-- Filter Toolbar for Returns (4 fields) -->
+                                <HBox alignment="CENTER_LEFT" spacing="10">
+                                    <TextField fx:id="txtFilterReturnCode" promptText="Lọc mã phiếu..." prefWidth="130" styleClass="flat-input"/>
+                                    <TextField fx:id="txtFilterReturnInvoiceCode" promptText="Lọc HĐ gốc..." prefWidth="130" styleClass="flat-input"/>
+                                    <DatePicker fx:id="dpFilterReturnDate" promptText="Ngày trả (dd/MM/yyyy)" prefWidth="160" styleClass="flat-input"/>
+                                    <Button text="✕" onAction="#handleClearReturnDate" styleClass="btn-icon-square">
+                                        <tooltip><Tooltip text="Bỏ chọn lọc ngày"/></tooltip>
+                                    </Button>
+                                    <ComboBox fx:id="cbFilterReturnStatus" prefWidth="140" promptText="Trạng thái" styleClass="flat-input"/>
                                 </HBox>
 
                                 <TableView fx:id="returnInvoiceTable" VBox.vgrow="ALWAYS" styleClass="flat-table">

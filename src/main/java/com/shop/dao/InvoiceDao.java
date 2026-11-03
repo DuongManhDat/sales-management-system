@@ -293,12 +293,41 @@ public class InvoiceDao {
     }
 
 
-    public com.shop.model.common.PageResult<Invoice> findPagedByCustomerId(int customerId, int page, int pageSize) throws SQLException {
-        String countSql = "SELECT COUNT(*) FROM invoices WHERE customer_id = ?";
+    public com.shop.model.common.PageResult<Invoice> findPagedByCustomerId(int customerId, String code, String invoiceDate, String status, int page, int pageSize) throws SQLException {
+        StringBuilder sql = new StringBuilder(" FROM invoices i WHERE i.customer_id = ?");
+        List<Object> params = new ArrayList<>();
+        params.add(customerId);
+
+        if (code != null && !code.trim().isEmpty()) {
+            sql.append(" AND i.code LIKE ?");
+            params.add("%" + code.trim() + "%");
+        }
+
+        if (invoiceDate != null && !invoiceDate.trim().isEmpty()) {
+            sql.append(" AND date(i.invoice_date) = date(?)");
+            params.add(invoiceDate.trim());
+        }
+
+        if (status != null && !status.trim().isEmpty() && !"Tất cả".equalsIgnoreCase(status) && !"ALL".equalsIgnoreCase(status)) {
+            if ("PAID".equalsIgnoreCase(status) || "Đã thanh toán".equalsIgnoreCase(status)) {
+                sql.append(" AND i.status = 'PAID'");
+            } else if ("PARTIAL".equalsIgnoreCase(status) || "Còn nợ".equalsIgnoreCase(status)) {
+                sql.append(" AND i.status = 'PARTIAL'");
+            } else if ("UNPAID".equalsIgnoreCase(status) || "Chưa thanh toán".equalsIgnoreCase(status)) {
+                sql.append(" AND i.status = 'UNPAID'");
+            } else {
+                sql.append(" AND i.status = ?");
+                params.add(status);
+            }
+        }
+
+        String countSql = "SELECT COUNT(*)" + sql.toString();
         int totalItems = 0;
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement pstmt = conn.prepareStatement(countSql)) {
-            pstmt.setInt(1, customerId);
+            for (int i = 0; i < params.size(); i++) {
+                pstmt.setObject(i + 1, params.get(i));
+            }
             try (ResultSet rs = pstmt.executeQuery()) {
                 if (rs.next()) {
                     totalItems = rs.getInt(1);
@@ -310,12 +339,15 @@ public class InvoiceDao {
         int offset = (Math.max(1, page) - 1) * pageSize;
         String dataSql = "SELECT i.*, c.name AS customer_name FROM invoices i " +
                          "LEFT JOIN customers c ON i.customer_id = c.id " +
-                         "WHERE i.customer_id = ? ORDER BY i.id DESC LIMIT ? OFFSET ?";
+                         sql.toString() + " ORDER BY i.id DESC LIMIT ? OFFSET ?";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement pstmt = conn.prepareStatement(dataSql)) {
-            pstmt.setInt(1, customerId);
-            pstmt.setInt(2, pageSize);
-            pstmt.setInt(3, offset);
+            int idx = 1;
+            for (Object p : params) {
+                pstmt.setObject(idx++, p);
+            }
+            pstmt.setInt(idx++, pageSize);
+            pstmt.setInt(idx, offset);
             try (ResultSet rs = pstmt.executeQuery()) {
                 while (rs.next()) {
                     items.add(mapResultSetToInvoice(rs));
@@ -324,6 +356,10 @@ public class InvoiceDao {
         }
 
         return new com.shop.model.common.PageResult<>(items, page, pageSize, totalItems);
+    }
+
+    public com.shop.model.common.PageResult<Invoice> findPagedByCustomerId(int customerId, int page, int pageSize) throws SQLException {
+        return findPagedByCustomerId(customerId, null, null, null, page, pageSize);
     }
 
     public void updatePaymentStatus(Connection conn, int invoiceId, long newPaid, long newDebt, String newStatus) throws SQLException {

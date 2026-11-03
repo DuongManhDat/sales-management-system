@@ -82,6 +82,20 @@ public class ReturnInvoiceDaoCustomerTest {
         assertEquals(2, result.getTotalItems());
         assertEquals(2, result.getItems().size());
         assertEquals("TH-TEST-002", result.getItems().get(0).getCode());
+
+        // Test filter status
+        PageResult<ReturnInvoice> completedOnly = returnInvoiceDao.findPagedByCustomerId(999, null, null, null, "COMPLETED", 1, 10);
+        assertEquals(1, completedOnly.getTotalItems());
+        assertEquals("TH-TEST-001", completedOnly.getItems().get(0).getCode());
+
+        // Test filter returnCode
+        PageResult<ReturnInvoice> codeFilter = returnInvoiceDao.findPagedByCustomerId(999, "002", null, null, null, 1, 10);
+        assertEquals(1, codeFilter.getTotalItems());
+        assertEquals("TH-TEST-002", codeFilter.getItems().get(0).getCode());
+
+        // Test filter invoiceCode
+        PageResult<ReturnInvoice> invoiceCodeFilter = returnInvoiceDao.findPagedByCustomerId(999, null, "HD001", null, null, 1, 10);
+        assertEquals(2, invoiceCodeFilter.getTotalItems());
     }
 }
 

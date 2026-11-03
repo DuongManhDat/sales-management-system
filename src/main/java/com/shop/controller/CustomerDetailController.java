@@ -21,16 +21,20 @@ import javafx.scene.control.*;
 import javafx.scene.control.cell.PropertyValueFactory;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
+import javafx.util.StringConverter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.sql.SQLException;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 
 public class CustomerDetailController {
 
     private static final Logger log = LoggerFactory.getLogger(CustomerDetailController.class);
+    private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     @FXML private Label lblCustomerName;
     @FXML private Label lblCode;
@@ -48,6 +52,9 @@ public class CustomerDetailController {
     @FXML private TabPane tabPaneCustomerHistory;
 
     // Invoices Tab
+    @FXML private TextField txtFilterInvoiceCode;
+    @FXML private DatePicker dpFilterInvoiceDate;
+    @FXML private ComboBox<String> cbFilterInvoiceStatus;
     @FXML private TableView<Invoice> invoiceTable;
     @FXML private Button btnPaymentHistory;
     @FXML private TableColumn<Invoice, String> colInvoiceCode;
@@ -61,6 +68,10 @@ public class CustomerDetailController {
     private static final int INVOICE_PAGE_SIZE = 7;
 
     // Returns Tab
+    @FXML private TextField txtFilterReturnCode;
+    @FXML private TextField txtFilterReturnInvoiceCode;
+    @FXML private DatePicker dpFilterReturnDate;
+    @FXML private ComboBox<String> cbFilterReturnStatus;
     @FXML private TableView<ReturnInvoice> returnInvoiceTable;
     @FXML private TableColumn<ReturnInvoice, String> colReturnCode;
     @FXML private TableColumn<ReturnInvoice, String> colReturnInvoiceCode;
@@ -87,6 +98,7 @@ public class CustomerDetailController {
         
         setupTable();
         setupReturnTable();
+        setupFilters();
 
         paginationControl.setPageSize(INVOICE_PAGE_SIZE);
         paginationControl.setOnPageChangeListener(page -> {
@@ -99,6 +111,84 @@ public class CustomerDetailController {
             this.currentReturnPage = page;
             loadReturnInvoices();
         });
+    }
+
+    private void setupFilters() {
+        // Cấu hình DatePicker converter cho cả 2 tab
+        setupDatePicker(dpFilterInvoiceDate);
+        setupDatePicker(dpFilterReturnDate);
+
+        // Khởi tạo tùy chọn combobox trạng thái hóa đơn
+        cbFilterInvoiceStatus.setItems(FXCollections.observableArrayList(
+                "Tất cả", "Đã thanh toán", "Còn nợ", "Chưa thanh toán"
+        ));
+        cbFilterInvoiceStatus.setValue("Tất cả");
+
+        // Khởi tạo tùy chọn combobox trạng thái trả hàng
+        cbFilterReturnStatus.setItems(FXCollections.observableArrayList(
+                "Tất cả", "Hoàn tất", "Đã hủy"
+        ));
+        cbFilterReturnStatus.setValue("Tất cả");
+
+        // Lắng nghe sự kiện filter Tab Hóa đơn
+        txtFilterInvoiceCode.textProperty().addListener((obs, oldVal, newVal) -> {
+            currentInvoicePage = 1;
+            loadInvoices();
+        });
+        dpFilterInvoiceDate.valueProperty().addListener((obs, oldVal, newVal) -> {
+            currentInvoicePage = 1;
+            loadInvoices();
+        });
+        cbFilterInvoiceStatus.valueProperty().addListener((obs, oldVal, newVal) -> {
+            currentInvoicePage = 1;
+            loadInvoices();
+        });
+
+        // Lắng nghe sự kiện filter Tab Trả hàng
+        txtFilterReturnCode.textProperty().addListener((obs, oldVal, newVal) -> {
+            currentReturnPage = 1;
+            loadReturnInvoices();
+        });
+        txtFilterReturnInvoiceCode.textProperty().addListener((obs, oldVal, newVal) -> {
+            currentReturnPage = 1;
+            loadReturnInvoices();
+        });
+        dpFilterReturnDate.valueProperty().addListener((obs, oldVal, newVal) -> {
+            currentReturnPage = 1;
+            loadReturnInvoices();
+        });
+        cbFilterReturnStatus.valueProperty().addListener((obs, oldVal, newVal) -> {
+            currentReturnPage = 1;
+            loadReturnInvoices();
+        });
+    }
+
+    private void setupDatePicker(DatePicker datePicker) {
+        datePicker.setConverter(new StringConverter<LocalDate>() {
+            @Override
+            public String toString(LocalDate date) {
+                return date != null ? DATE_FORMATTER.format(date) : "";
+            }
+            @Override
+            public LocalDate fromString(String string) {
+                if (string == null || string.trim().isEmpty()) return null;
+                try {
+                    return LocalDate.parse(string.trim(), DATE_FORMATTER);
+                } catch (Exception e) {
+                    return null;
+                }
+            }
+        });
+    }
+
+    @FXML
+    private void handleClearInvoiceDate() {
+        dpFilterInvoiceDate.setValue(null);
+    }
+
+    @FXML
+    private void handleClearReturnDate() {
+        dpFilterReturnDate.setValue(null);
     }
     
     public void initData(Customer customer, Runnable onBack, Runnable onEdit) {
@@ -320,7 +410,6 @@ public class CustomerDetailController {
             stage.setScene(new Scene(root));
             stage.showAndWait();
 
-            // Nếu đã thực hiện thu nợ, tải lại danh sách hóa đơn và tổng nợ của khách hàng
             if (controller.isPaymentRecorded()) {
                 loadInvoices();
             }
@@ -337,8 +426,7 @@ public class CustomerDetailController {
         lblPhone.setText(currentCustomer.getPhone());
         lblEmail.setText(currentCustomer.getEmail() != null ? currentCustomer.getEmail() : "-");
         if (currentCustomer.getDateOfBirth() != null) {
-            java.time.format.DateTimeFormatter formatter = java.time.format.DateTimeFormatter.ofPattern("dd-MM-yyyy");
-            lblDateOfBirth.setText(currentCustomer.getDateOfBirth().format(formatter));
+            lblDateOfBirth.setText(currentCustomer.getDateOfBirth().format(DATE_FORMATTER));
         } else {
             lblDateOfBirth.setText("-");
         }
@@ -365,10 +453,21 @@ public class CustomerDetailController {
 
     private void loadInvoices() {
         if (currentCustomer == null) return;
+        String filterCode = txtFilterInvoiceCode != null ? txtFilterInvoiceCode.getText() : null;
+        String filterDate = null;
+        if (dpFilterInvoiceDate != null && dpFilterInvoiceDate.getValue() != null) {
+            filterDate = dpFilterInvoiceDate.getValue().format(DateTimeFormatter.ISO_LOCAL_DATE);
+        }
+        String filterStatus = cbFilterInvoiceStatus != null ? cbFilterInvoiceStatus.getValue() : null;
+
+        final String finalFilterCode = filterCode;
+        final String finalFilterDate = filterDate;
+        final String finalFilterStatus = filterStatus;
+
         Task<PageResult<Invoice>> loadTask = new Task<PageResult<Invoice>>() {
             @Override
             protected PageResult<Invoice> call() throws Exception {
-                return invoiceDao.findPagedByCustomerId(currentCustomer.getId(), currentInvoicePage, INVOICE_PAGE_SIZE);
+                return invoiceDao.findPagedByCustomerId(currentCustomer.getId(), finalFilterCode, finalFilterDate, finalFilterStatus, currentInvoicePage, INVOICE_PAGE_SIZE);
             }
         };
         
@@ -398,10 +497,25 @@ public class CustomerDetailController {
 
     private void loadReturnInvoices() {
         if (currentCustomer == null) return;
+        String filterReturnCode = txtFilterReturnCode != null ? txtFilterReturnCode.getText() : null;
+        String filterInvoiceCode = txtFilterReturnInvoiceCode != null ? txtFilterReturnInvoiceCode.getText() : null;
+        String filterDate = null;
+        if (dpFilterReturnDate != null && dpFilterReturnDate.getValue() != null) {
+            filterDate = dpFilterReturnDate.getValue().format(DateTimeFormatter.ISO_LOCAL_DATE);
+        }
+        String filterStatus = cbFilterReturnStatus != null ? cbFilterReturnStatus.getValue() : null;
+
+        final String finalReturnCode = filterReturnCode;
+        final String finalInvoiceCode = filterInvoiceCode;
+        final String finalDate = filterDate;
+        final String finalStatus = filterStatus;
+
         Task<PageResult<ReturnInvoice>> loadTask = new Task<PageResult<ReturnInvoice>>() {
             @Override
             protected PageResult<ReturnInvoice> call() throws Exception {
-                return returnInvoiceDao.findPagedByCustomerId(currentCustomer.getId(), currentReturnPage, RETURN_PAGE_SIZE);
+                return returnInvoiceDao.findPagedByCustomerId(
+                        currentCustomer.getId(), finalReturnCode, finalInvoiceCode, finalDate, finalStatus, currentReturnPage, RETURN_PAGE_SIZE
+                );
             }
         };
 

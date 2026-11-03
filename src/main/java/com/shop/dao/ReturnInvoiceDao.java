@@ -188,17 +188,49 @@ public class ReturnInvoiceDao {
         return new com.shop.model.common.PageResult<>(list, page, pageSize, totalItems);
     }
 
-    public com.shop.model.common.PageResult<ReturnInvoice> findPagedByCustomerId(int customerId, int page, int pageSize) throws SQLException {
-        String baseSql = " FROM return_invoices ri " +
-                         "LEFT JOIN invoices i ON ri.invoice_id = i.id " +
-                         "LEFT JOIN customers c ON ri.customer_id = c.id " +
-                         "WHERE ri.customer_id = ?";
+    public com.shop.model.common.PageResult<ReturnInvoice> findPagedByCustomerId(int customerId, String returnCode, String invoiceCode, String returnDate, String status, int page, int pageSize) throws SQLException {
+        StringBuilder sql = new StringBuilder(
+            " FROM return_invoices ri " +
+            "LEFT JOIN invoices i ON ri.invoice_id = i.id " +
+            "LEFT JOIN customers c ON ri.customer_id = c.id " +
+            "WHERE ri.customer_id = ?"
+        );
+        List<Object> params = new ArrayList<>();
+        params.add(customerId);
 
-        String countSql = "SELECT COUNT(*)" + baseSql;
+        if (returnCode != null && !returnCode.trim().isEmpty()) {
+            sql.append(" AND ri.code LIKE ?");
+            params.add("%" + returnCode.trim() + "%");
+        }
+
+        if (invoiceCode != null && !invoiceCode.trim().isEmpty()) {
+            sql.append(" AND i.code LIKE ?");
+            params.add("%" + invoiceCode.trim() + "%");
+        }
+
+        if (returnDate != null && !returnDate.trim().isEmpty()) {
+            sql.append(" AND date(ri.return_date) = date(?)");
+            params.add(returnDate.trim());
+        }
+
+        if (status != null && !status.trim().isEmpty() && !"Tất cả".equalsIgnoreCase(status) && !"ALL".equalsIgnoreCase(status)) {
+            if ("COMPLETED".equalsIgnoreCase(status) || "Hoàn tất".equalsIgnoreCase(status)) {
+                sql.append(" AND (ri.status = 'COMPLETED' OR ri.status = 'Hoàn tất')");
+            } else if ("CANCELED".equalsIgnoreCase(status) || "CANCELLED".equalsIgnoreCase(status) || "Đã hủy".equalsIgnoreCase(status)) {
+                sql.append(" AND (ri.status = 'CANCELED' OR ri.status = 'CANCELLED' OR ri.status = 'Đã hủy')");
+            } else {
+                sql.append(" AND ri.status = ?");
+                params.add(status);
+            }
+        }
+
+        String countSql = "SELECT COUNT(*)" + sql.toString();
         int totalItems = 0;
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement pstmt = conn.prepareStatement(countSql)) {
-            pstmt.setInt(1, customerId);
+            for (int i = 0; i < params.size(); i++) {
+                pstmt.setObject(i + 1, params.get(i));
+            }
             try (ResultSet rs = pstmt.executeQuery()) {
                 if (rs.next()) {
                     totalItems = rs.getInt(1);
@@ -208,12 +240,15 @@ public class ReturnInvoiceDao {
 
         List<ReturnInvoice> list = new ArrayList<>();
         int offset = (Math.max(1, page) - 1) * pageSize;
-        String dataSql = "SELECT ri.*, i.code AS invoice_code, c.name AS customer_name" + baseSql + " ORDER BY ri.id DESC LIMIT ? OFFSET ?";
+        String dataSql = "SELECT ri.*, i.code AS invoice_code, c.name AS customer_name" + sql.toString() + " ORDER BY ri.id DESC LIMIT ? OFFSET ?";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement pstmt = conn.prepareStatement(dataSql)) {
-            pstmt.setInt(1, customerId);
-            pstmt.setInt(2, pageSize);
-            pstmt.setInt(3, offset);
+            int idx = 1;
+            for (Object param : params) {
+                pstmt.setObject(idx++, param);
+            }
+            pstmt.setInt(idx++, pageSize);
+            pstmt.setInt(idx, offset);
 
             try (ResultSet rs = pstmt.executeQuery()) {
                 while (rs.next()) {
@@ -223,6 +258,10 @@ public class ReturnInvoiceDao {
         }
 
         return new com.shop.model.common.PageResult<>(list, page, pageSize, totalItems);
+    }
+
+    public com.shop.model.common.PageResult<ReturnInvoice> findPagedByCustomerId(int customerId, int page, int pageSize) throws SQLException {
+        return findPagedByCustomerId(customerId, null, null, null, null, page, pageSize);
     }
 
     public void updateStatus(Connection conn, int returnInvoiceId, String status, String canceledAt) throws SQLException {
