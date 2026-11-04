@@ -28,14 +28,14 @@ class DashboardDaoTest {
 
         try (Connection conn = DBConnection.getConnection();
              Statement stmt = conn.createStatement()) {
+            stmt.executeUpdate("DELETE FROM return_invoice_items");
+            stmt.executeUpdate("DELETE FROM return_invoices");
+            stmt.executeUpdate("DELETE FROM payments");
             stmt.executeUpdate("DELETE FROM invoice_items");
             stmt.executeUpdate("DELETE FROM invoices");
             stmt.executeUpdate("DELETE FROM customers");
             stmt.executeUpdate("DELETE FROM invoice_item_batches");
             stmt.executeUpdate("DELETE FROM supplier_payments");
-            stmt.executeUpdate("DELETE FROM return_invoice_items");
-            stmt.executeUpdate("DELETE FROM return_invoices");
-            stmt.executeUpdate("DELETE FROM payments");
             stmt.executeUpdate("DELETE FROM stock_adjustment_items");
             stmt.executeUpdate("DELETE FROM stock_adjustments");
             stmt.executeUpdate("DELETE FROM purchase_items");

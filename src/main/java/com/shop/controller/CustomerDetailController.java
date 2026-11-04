@@ -1,14 +1,16 @@
 package com.shop.controller;
 
 import com.shop.control.PaginationControl;
+import com.shop.dao.CustomerLedgerDao;
 import com.shop.dao.InvoiceDao;
 import com.shop.dao.ReturnInvoiceDao;
 import com.shop.model.Customer;
+import com.shop.model.CustomerLedgerEntry;
+import com.shop.model.CustomerLedgerSummary;
 import com.shop.model.Invoice;
 import com.shop.model.ReturnInvoice;
 import com.shop.model.common.PageResult;
 import com.shop.util.FormatterUtil;
-import com.shop.util.StatusBadge;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -46,28 +48,28 @@ public class CustomerDetailController {
     @FXML private Label lblStatus;
     @FXML private Label lblNote;
     
+    // Stats Cards
     @FXML private Label lblTotalSales;
+    @FXML private Label lblTotalReturns;
     @FXML private Label lblTotalDebt;
 
     @FXML private TabPane tabPaneCustomerHistory;
 
-    // Invoices Tab
-    @FXML private TextField txtFilterInvoiceCode;
-    @FXML private DatePicker dpFilterInvoiceDate;
-    @FXML private ComboBox<String> cbFilterInvoiceStatus;
-    @FXML private TableView<Invoice> invoiceTable;
+    // Tab 1: Sổ nợ & Dòng tiền (Customer Ledger)
+    @FXML private TableView<CustomerLedgerEntry> ledgerTable;
     @FXML private Button btnPaymentHistory;
-    @FXML private TableColumn<Invoice, String> colInvoiceCode;
-    @FXML private TableColumn<Invoice, String> colInvoiceDate;
-    @FXML private TableColumn<Invoice, Long> colTotal;
-    @FXML private TableColumn<Invoice, Long> colPaid;
-    @FXML private TableColumn<Invoice, Long> colDebt;
-    @FXML private TableColumn<Invoice, String> colInvoiceStatus;
-    @FXML private PaginationControl paginationControl;
-    private int currentInvoicePage = 1;
-    private static final int INVOICE_PAGE_SIZE = 7;
+    @FXML private TableColumn<CustomerLedgerEntry, String> colLedgerDate;
+    @FXML private TableColumn<CustomerLedgerEntry, String> colLedgerType;
+    @FXML private TableColumn<CustomerLedgerEntry, String> colLedgerDoc;
+    @FXML private TableColumn<CustomerLedgerEntry, String> colLedgerDebit;
+    @FXML private TableColumn<CustomerLedgerEntry, String> colLedgerCredit;
+    @FXML private TableColumn<CustomerLedgerEntry, String> colLedgerBalance;
+    @FXML private TableColumn<CustomerLedgerEntry, String> colLedgerNote;
+    @FXML private PaginationControl ledgerPaginationControl;
+    private int currentLedgerPage = 1;
+    private static final int LEDGER_PAGE_SIZE = 7;
 
-    // Returns Tab
+    // Tab 2: Lịch sử trả hàng (Returns)
     @FXML private TextField txtFilterReturnCode;
     @FXML private TextField txtFilterReturnInvoiceCode;
     @FXML private DatePicker dpFilterReturnDate;
@@ -82,28 +84,32 @@ public class CustomerDetailController {
     private static final int RETURN_PAGE_SIZE = 7;
 
     private Customer currentCustomer;
-    private InvoiceDao invoiceDao;
+    private CustomerLedgerDao customerLedgerDao;
     private ReturnInvoiceDao returnInvoiceDao;
-    private ObservableList<Invoice> invoiceList;
+    private InvoiceDao invoiceDao;
+
+    private ObservableList<CustomerLedgerEntry> ledgerList;
     private ObservableList<ReturnInvoice> returnInvoiceList;
     private Runnable onBackAction;
     private Runnable onEditAction;
 
     @FXML
     public void initialize() {
-        invoiceDao = new InvoiceDao();
+        customerLedgerDao = new CustomerLedgerDao();
         returnInvoiceDao = new ReturnInvoiceDao();
-        invoiceList = FXCollections.observableArrayList();
+        invoiceDao = new InvoiceDao();
+
+        ledgerList = FXCollections.observableArrayList();
         returnInvoiceList = FXCollections.observableArrayList();
         
-        setupTable();
+        setupLedgerTable();
         setupReturnTable();
-        setupFilters();
+        setupReturnFilters();
 
-        paginationControl.setPageSize(INVOICE_PAGE_SIZE);
-        paginationControl.setOnPageChangeListener(page -> {
-            this.currentInvoicePage = page;
-            loadInvoices();
+        ledgerPaginationControl.setPageSize(LEDGER_PAGE_SIZE);
+        ledgerPaginationControl.setOnPageChangeListener(page -> {
+            this.currentLedgerPage = page;
+            loadCustomerLedger();
         });
 
         returnPaginationControl.setPageSize(RETURN_PAGE_SIZE);
@@ -113,162 +119,105 @@ public class CustomerDetailController {
         });
     }
 
-    private void setupFilters() {
-        // Cấu hình DatePicker converter cho cả 2 tab
-        setupDatePicker(dpFilterInvoiceDate);
-        setupDatePicker(dpFilterReturnDate);
-
-        // Khởi tạo tùy chọn combobox trạng thái hóa đơn
-        cbFilterInvoiceStatus.setItems(FXCollections.observableArrayList(
-                "Tất cả", "Đã thanh toán", "Còn nợ", "Chưa thanh toán"
+    private void setupLedgerTable() {
+        colLedgerDate.setCellValueFactory(data -> new SimpleStringProperty(
+                FormatterUtil.formatDateToDdMmYyyy(data.getValue().getTransactionDate())
         ));
-        cbFilterInvoiceStatus.setValue("Tất cả");
+        colLedgerDoc.setCellValueFactory(new PropertyValueFactory<>("docCode"));
+        colLedgerNote.setCellValueFactory(new PropertyValueFactory<>("note"));
 
-        // Khởi tạo tùy chọn combobox trạng thái trả hàng
-        cbFilterReturnStatus.setItems(FXCollections.observableArrayList(
-                "Tất cả", "Hoàn tất", "Đã hủy"
-        ));
-        cbFilterReturnStatus.setValue("Tất cả");
-
-        // Lắng nghe sự kiện filter Tab Hóa đơn
-        txtFilterInvoiceCode.textProperty().addListener((obs, oldVal, newVal) -> {
-            currentInvoicePage = 1;
-            loadInvoices();
-        });
-        dpFilterInvoiceDate.valueProperty().addListener((obs, oldVal, newVal) -> {
-            currentInvoicePage = 1;
-            loadInvoices();
-        });
-        cbFilterInvoiceStatus.valueProperty().addListener((obs, oldVal, newVal) -> {
-            currentInvoicePage = 1;
-            loadInvoices();
-        });
-
-        // Lắng nghe sự kiện filter Tab Trả hàng
-        txtFilterReturnCode.textProperty().addListener((obs, oldVal, newVal) -> {
-            currentReturnPage = 1;
-            loadReturnInvoices();
-        });
-        txtFilterReturnInvoiceCode.textProperty().addListener((obs, oldVal, newVal) -> {
-            currentReturnPage = 1;
-            loadReturnInvoices();
-        });
-        dpFilterReturnDate.valueProperty().addListener((obs, oldVal, newVal) -> {
-            currentReturnPage = 1;
-            loadReturnInvoices();
-        });
-        cbFilterReturnStatus.valueProperty().addListener((obs, oldVal, newVal) -> {
-            currentReturnPage = 1;
-            loadReturnInvoices();
-        });
-    }
-
-    private void setupDatePicker(DatePicker datePicker) {
-        datePicker.setConverter(new StringConverter<LocalDate>() {
+        // Badge loại giao dịch
+        colLedgerType.setCellValueFactory(new PropertyValueFactory<>("typeDisplay"));
+        colLedgerType.setCellFactory(column -> new TableCell<CustomerLedgerEntry, String>() {
             @Override
-            public String toString(LocalDate date) {
-                return date != null ? DATE_FORMATTER.format(date) : "";
-            }
-            @Override
-            public LocalDate fromString(String string) {
-                if (string == null || string.trim().isEmpty()) return null;
-                try {
-                    return LocalDate.parse(string.trim(), DATE_FORMATTER);
-                } catch (Exception e) {
-                    return null;
-                }
-            }
-        });
-    }
-
-    @FXML
-    private void handleClearInvoiceDate() {
-        dpFilterInvoiceDate.setValue(null);
-    }
-
-    @FXML
-    private void handleClearReturnDate() {
-        dpFilterReturnDate.setValue(null);
-    }
-    
-    public void initData(Customer customer, Runnable onBack, Runnable onEdit) {
-        this.currentCustomer = customer;
-        this.onBackAction = onBack;
-        this.onEditAction = onEdit;
-        
-        populateCustomerInfo();
-        loadInvoices();
-        loadReturnInvoices();
-    }
-
-    private void setupTable() {
-        colInvoiceCode.setCellValueFactory(new PropertyValueFactory<>("code"));
-        colInvoiceDate.setCellValueFactory(data -> new SimpleStringProperty(
-                FormatterUtil.formatDateToDdMmYyyy(data.getValue().getInvoiceDate())
-        ));
-        colTotal.setCellValueFactory(new PropertyValueFactory<>("total"));
-        colPaid.setCellValueFactory(new PropertyValueFactory<>("paid"));
-        colDebt.setCellValueFactory(new PropertyValueFactory<>("debt"));
-
-        colTotal.setCellFactory(column -> new TableCell<Invoice, Long>() {
-            @Override
-            protected void updateItem(Long item, boolean empty) {
+            protected void updateItem(String item, boolean empty) {
                 super.updateItem(item, empty);
                 if (empty || item == null) {
                     setText(null);
+                    setGraphic(null);
                 } else {
-                    setText(String.format("%,d đ", item));
-                }
-                setStyle("-fx-alignment: CENTER-RIGHT;");
-            }
-        });
-
-        colPaid.setCellFactory(column -> new TableCell<Invoice, Long>() {
-            @Override
-            protected void updateItem(Long item, boolean empty) {
-                super.updateItem(item, empty);
-                if (empty || item == null) {
+                    Label lbl = new Label(item);
+                    lbl.getStyleClass().add("badge-status");
+                    if ("Hóa đơn".equalsIgnoreCase(item)) {
+                        lbl.setStyle("-fx-background-color: #EFF6FF; -fx-text-fill: #1D4ED8; -fx-padding: 3 8; -fx-background-radius: 4; -fx-font-weight: bold; -fx-font-size: 11px;");
+                    } else if ("Trả hàng".equalsIgnoreCase(item)) {
+                        lbl.setStyle("-fx-background-color: #FEF3C7; -fx-text-fill: #D97706; -fx-padding: 3 8; -fx-background-radius: 4; -fx-font-weight: bold; -fx-font-size: 11px;");
+                    } else { // Thu nợ
+                        lbl.setStyle("-fx-background-color: #ECFDF5; -fx-text-fill: #047857; -fx-padding: 3 8; -fx-background-radius: 4; -fx-font-weight: bold; -fx-font-size: 11px;");
+                    }
+                    setGraphic(lbl);
                     setText(null);
-                } else {
-                    setText(String.format("%,d đ", item));
+                    setStyle("-fx-alignment: CENTER;");
                 }
-                setStyle("-fx-alignment: CENTER-RIGHT;");
             }
         });
 
-        colDebt.setCellFactory(column -> new TableCell<Invoice, Long>() {
-            @Override
-            protected void updateItem(Long item, boolean empty) {
-                super.updateItem(item, empty);
-                if (empty || item == null) {
-                    setText(null);
-                } else {
-                    setText(String.format("%,d đ", item));
-                }
-                setStyle("-fx-alignment: CENTER-RIGHT;");
-            }
+        // Debit: Tăng nợ (+)
+        colLedgerDebit.setCellValueFactory(data -> {
+            long val = data.getValue().getDebit();
+            return new SimpleStringProperty(val > 0 ? String.format("%,d đ", val) : "-");
         });
+        colLedgerDebit.setStyle("-fx-alignment: CENTER-RIGHT; -fx-font-weight: bold; -fx-text-fill: #111111;");
 
-        colInvoiceStatus.setCellValueFactory(data -> new SimpleStringProperty(FormatterUtil.formatInvoiceStatus(data.getValue())));
-        colInvoiceStatus.setCellFactory(StatusBadge.createCellFactory());
-        
-        invoiceTable.setItems(invoiceList);
+        // Credit: Giảm nợ (-)
+        colLedgerCredit.setCellValueFactory(data -> {
+            long val = data.getValue().getCredit();
+            return new SimpleStringProperty(val > 0 ? String.format("%,d đ", val) : "-");
+        });
+        colLedgerCredit.setStyle("-fx-alignment: CENTER-RIGHT; -fx-font-weight: bold; -fx-text-fill: #047857;");
 
-        // Nút Lịch sử & Thu nợ chỉ enable khi có bản ghi hóa đơn được chọn
-        btnPaymentHistory.disableProperty().bind(
-                invoiceTable.getSelectionModel().selectedItemProperty().isNull()
-        );
+        // Balance: Dư nợ
+        colLedgerBalance.setCellValueFactory(data -> {
+            long val = data.getValue().getBalance();
+            return new SimpleStringProperty(String.format("%,d đ", val));
+        });
+        colLedgerBalance.setStyle("-fx-alignment: CENTER-RIGHT; -fx-font-weight: bold; -fx-text-fill: #DC2626;");
 
-        invoiceTable.setRowFactory(tv -> {
-            TableRow<Invoice> row = new TableRow<>();
+        // Double Click mở chi tiết chứng từ
+        ledgerTable.setRowFactory(tv -> {
+            TableRow<CustomerLedgerEntry> row = new TableRow<>();
             row.setOnMouseClicked(event -> {
                 if (event.getClickCount() == 2 && (!row.isEmpty())) {
-                    Invoice rowData = row.getItem();
-                    openInvoiceDetailDialog(rowData);
+                    CustomerLedgerEntry entry = row.getItem();
+                    handleOpenLedgerDocDetail(entry);
                 }
             });
             return row;
         });
+
+        ledgerTable.setItems(ledgerList);
+    }
+
+    private void handleOpenLedgerDocDetail(CustomerLedgerEntry entry) {
+        if (entry == null) return;
+        if ("INVOICE".equalsIgnoreCase(entry.getType())) {
+            try {
+                Invoice invoice = invoiceDao.findById(entry.getDocId());
+                if (invoice != null) {
+                    openInvoiceDetailDialog(invoice);
+                }
+            } catch (SQLException e) {
+                log.error("Lỗi tìm hóa đơn: {}", e.getMessage(), e);
+            }
+        } else if ("RETURN".equalsIgnoreCase(entry.getType())) {
+            try {
+                ReturnInvoice returnInvoice = returnInvoiceDao.findById(entry.getDocId());
+                if (returnInvoice != null) {
+                    openReturnDetailDialog(returnInvoice);
+                }
+            } catch (SQLException e) {
+                log.error("Lỗi tìm phiếu trả: {}", e.getMessage(), e);
+            }
+        } else if ("PAYMENT".equalsIgnoreCase(entry.getType())) {
+            try {
+                Invoice invoice = invoiceDao.findById(entry.getDocId());
+                if (invoice != null) {
+                    openPaymentHistoryDialog(invoice);
+                }
+            } catch (SQLException e) {
+                log.error("Lỗi tìm hóa đơn thanh toán: {}", e.getMessage(), e);
+            }
+        }
     }
 
     private void setupReturnTable() {
@@ -324,6 +273,65 @@ public class CustomerDetailController {
         returnInvoiceTable.setItems(returnInvoiceList);
     }
 
+    private void setupReturnFilters() {
+        setupDatePicker(dpFilterReturnDate);
+        cbFilterReturnStatus.setItems(FXCollections.observableArrayList(
+                "Tất cả", "Hoàn tất", "Đã hủy"
+        ));
+        cbFilterReturnStatus.setValue("Tất cả");
+
+        txtFilterReturnCode.textProperty().addListener((obs, oldVal, newVal) -> {
+            currentReturnPage = 1;
+            loadReturnInvoices();
+        });
+        txtFilterReturnInvoiceCode.textProperty().addListener((obs, oldVal, newVal) -> {
+            currentReturnPage = 1;
+            loadReturnInvoices();
+        });
+        dpFilterReturnDate.valueProperty().addListener((obs, oldVal, newVal) -> {
+            currentReturnPage = 1;
+            loadReturnInvoices();
+        });
+        cbFilterReturnStatus.valueProperty().addListener((obs, oldVal, newVal) -> {
+            currentReturnPage = 1;
+            loadReturnInvoices();
+        });
+    }
+
+    private void setupDatePicker(DatePicker datePicker) {
+        datePicker.setConverter(new StringConverter<LocalDate>() {
+            @Override
+            public String toString(LocalDate date) {
+                return date != null ? DATE_FORMATTER.format(date) : "";
+            }
+            @Override
+            public LocalDate fromString(String string) {
+                if (string == null || string.trim().isEmpty()) return null;
+                try {
+                    return LocalDate.parse(string.trim(), DATE_FORMATTER);
+                } catch (Exception e) {
+                    return null;
+                }
+            }
+        });
+    }
+
+    @FXML
+    private void handleClearReturnDate() {
+        dpFilterReturnDate.setValue(null);
+    }
+    
+    public void initData(Customer customer, Runnable onBack, Runnable onEdit) {
+        this.currentCustomer = customer;
+        this.onBackAction = onBack;
+        this.onEditAction = onEdit;
+        
+        populateCustomerInfo();
+        loadCustomerSummary();
+        loadCustomerLedger();
+        loadReturnInvoices();
+    }
+
     private void openReturnDetailDialog(ReturnInvoice returnInvoice) {
         if (returnInvoice == null) return;
         try {
@@ -352,6 +360,8 @@ public class CustomerDetailController {
             stage.showAndWait();
 
             if (controller.isDataChanged()) {
+                loadCustomerSummary();
+                loadCustomerLedger();
                 loadReturnInvoices();
             }
         } catch (IOException e) {
@@ -366,9 +376,38 @@ public class CustomerDetailController {
 
     @FXML
     private void handleOpenPaymentHistory() {
-        Invoice selected = invoiceTable.getSelectionModel().getSelectedItem();
+        CustomerLedgerEntry selected = ledgerTable.getSelectionModel().getSelectedItem();
+        Invoice targetInvoice = null;
         if (selected != null) {
-            openPaymentHistoryDialog(selected);
+            try {
+                targetInvoice = invoiceDao.findById(selected.getDocId());
+            } catch (SQLException ignored) {}
+        }
+        
+        // Nếu không chọn dòng cụ thể, lấy hóa đơn còn nợ gần nhất của khách
+        if (targetInvoice == null) {
+            try {
+                List<Invoice> customerInvoices = invoiceDao.findByCustomerId(currentCustomer.getId());
+                for (Invoice inv : customerInvoices) {
+                    if (inv.getDebt() > 0) {
+                        targetInvoice = inv;
+                        break;
+                    }
+                }
+                if (targetInvoice == null && !customerInvoices.isEmpty()) {
+                    targetInvoice = customerInvoices.get(0);
+                }
+            } catch (SQLException ignored) {}
+        }
+
+        if (targetInvoice != null) {
+            openPaymentHistoryDialog(targetInvoice);
+        } else {
+            Alert alert = new Alert(Alert.AlertType.INFORMATION);
+            alert.setTitle("Thông báo");
+            alert.setHeaderText(null);
+            alert.setContentText("Khách hàng này hiện chưa có hóa đơn nào để thanh toán nợ.");
+            alert.showAndWait();
         }
     }
 
@@ -383,8 +422,8 @@ public class CustomerDetailController {
             Stage stage = new Stage();
             stage.setTitle("Chi tiết hóa đơn - " + invoice.getCode());
             stage.initModality(Modality.APPLICATION_MODAL);
-            if (invoiceTable.getScene() != null) {
-                stage.initOwner(invoiceTable.getScene().getWindow());
+            if (ledgerTable.getScene() != null) {
+                stage.initOwner(ledgerTable.getScene().getWindow());
             }
             stage.setScene(new Scene(root));
             stage.showAndWait();
@@ -404,14 +443,15 @@ public class CustomerDetailController {
             Stage stage = new Stage();
             stage.setTitle("Lịch sử thanh toán & Thu nợ - " + invoice.getCode());
             stage.initModality(Modality.APPLICATION_MODAL);
-            if (invoiceTable.getScene() != null) {
-                stage.initOwner(invoiceTable.getScene().getWindow());
+            if (ledgerTable.getScene() != null) {
+                stage.initOwner(ledgerTable.getScene().getWindow());
             }
             stage.setScene(new Scene(root));
             stage.showAndWait();
 
             if (controller.isPaymentRecorded()) {
-                loadInvoices();
+                loadCustomerSummary();
+                loadCustomerLedger();
             }
         } catch (Exception e) {
             log.error("Lỗi khi mở lịch sử thanh toán: {}", e.getMessage(), e);
@@ -451,47 +491,50 @@ public class CustomerDetailController {
         }
     }
 
-    private void loadInvoices() {
+    private void loadCustomerSummary() {
         if (currentCustomer == null) return;
-        String filterCode = txtFilterInvoiceCode != null ? txtFilterInvoiceCode.getText() : null;
-        String filterDate = null;
-        if (dpFilterInvoiceDate != null && dpFilterInvoiceDate.getValue() != null) {
-            filterDate = dpFilterInvoiceDate.getValue().format(DateTimeFormatter.ISO_LOCAL_DATE);
-        }
-        String filterStatus = cbFilterInvoiceStatus != null ? cbFilterInvoiceStatus.getValue() : null;
-
-        final String finalFilterCode = filterCode;
-        final String finalFilterDate = filterDate;
-        final String finalFilterStatus = filterStatus;
-
-        Task<PageResult<Invoice>> loadTask = new Task<PageResult<Invoice>>() {
+        Task<CustomerLedgerSummary> task = new Task<CustomerLedgerSummary>() {
             @Override
-            protected PageResult<Invoice> call() throws Exception {
-                return invoiceDao.findPagedByCustomerId(currentCustomer.getId(), finalFilterCode, finalFilterDate, finalFilterStatus, currentInvoicePage, INVOICE_PAGE_SIZE);
+            protected CustomerLedgerSummary call() throws Exception {
+                return customerLedgerDao.getSummary(currentCustomer.getId());
             }
         };
-        
-        loadTask.setOnSucceeded(e -> {
-            PageResult<Invoice> result = loadTask.getValue();
-            invoiceList.setAll(result.getItems());
-            paginationControl.updateState(result.getPageIndex(), result.getPageSize(), result.getTotalItems());
-            
-            // Tính tổng doanh số và nợ từ tất cả hóa đơn của khách
-            try {
-                List<Invoice> allInvoices = invoiceDao.findByCustomerId(currentCustomer.getId());
-                long totalSales = allInvoices.stream().mapToLong(Invoice::getTotal).sum();
-                long totalDebt = allInvoices.stream().mapToLong(Invoice::getDebt).sum();
-                lblTotalSales.setText(String.format("%,d đ", totalSales));
-                lblTotalDebt.setText(String.format("%,d đ", totalDebt));
-            } catch (SQLException ex) {
-                log.error("Lỗi tính tổng hóa đơn: {}", ex.getMessage(), ex);
+
+        task.setOnSucceeded(e -> {
+            CustomerLedgerSummary summary = task.getValue();
+            if (summary != null) {
+                lblTotalSales.setText(String.format("%,d đ", summary.getTotalSales()));
+                lblTotalReturns.setText(String.format("%,d đ", summary.getTotalReturns()));
+                lblTotalDebt.setText(String.format("%,d đ", summary.getNetDebt()));
             }
         });
-        
-        loadTask.setOnFailed(e -> {
-            log.error("Lỗi khi tải danh sách hóa đơn: {}", e.getSource().getException().getMessage(), e.getSource().getException());
+
+        task.setOnFailed(e -> {
+            log.error("Lỗi khi tải tổng hợp dòng tiền khách hàng", task.getException());
         });
-        
+
+        new Thread(task).start();
+    }
+
+    private void loadCustomerLedger() {
+        if (currentCustomer == null) return;
+        Task<PageResult<CustomerLedgerEntry>> loadTask = new Task<PageResult<CustomerLedgerEntry>>() {
+            @Override
+            protected PageResult<CustomerLedgerEntry> call() throws Exception {
+                return customerLedgerDao.findPagedByCustomerId(currentCustomer.getId(), currentLedgerPage, LEDGER_PAGE_SIZE);
+            }
+        };
+
+        loadTask.setOnSucceeded(e -> {
+            PageResult<CustomerLedgerEntry> result = loadTask.getValue();
+            ledgerList.setAll(result.getItems());
+            ledgerPaginationControl.updateState(result.getPageIndex(), result.getPageSize(), result.getTotalItems());
+        });
+
+        loadTask.setOnFailed(e -> {
+            log.error("Lỗi khi tải sổ nợ & dòng tiền: {}", e.getSource().getException().getMessage(), e.getSource().getException());
+        });
+
         new Thread(loadTask).start();
     }
 

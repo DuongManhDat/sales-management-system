@@ -294,7 +294,7 @@ public class InvoiceDao {
 
 
     public com.shop.model.common.PageResult<Invoice> findPagedByCustomerId(int customerId, String code, String invoiceDate, String status, int page, int pageSize) throws SQLException {
-        StringBuilder sql = new StringBuilder(" FROM invoices i WHERE i.customer_id = ?");
+        StringBuilder sql = new StringBuilder(" FROM invoices i LEFT JOIN customers c ON i.customer_id = c.id WHERE i.customer_id = ?");
         List<Object> params = new ArrayList<>();
         params.add(customerId);
 
@@ -310,11 +310,11 @@ public class InvoiceDao {
 
         if (status != null && !status.trim().isEmpty() && !"Tất cả".equalsIgnoreCase(status) && !"ALL".equalsIgnoreCase(status)) {
             if ("PAID".equalsIgnoreCase(status) || "Đã thanh toán".equalsIgnoreCase(status)) {
-                sql.append(" AND i.status = 'PAID'");
+                sql.append(" AND (i.status = 'PAID' OR i.status = 'Đã thanh toán' OR (i.debt = 0 AND i.status != 'CANCELLED'))");
             } else if ("PARTIAL".equalsIgnoreCase(status) || "Còn nợ".equalsIgnoreCase(status)) {
-                sql.append(" AND i.status = 'PARTIAL'");
+                sql.append(" AND (i.status = 'PARTIAL' OR i.status = 'Còn nợ' OR (i.debt > 0 AND i.status != 'CANCELLED'))");
             } else if ("UNPAID".equalsIgnoreCase(status) || "Chưa thanh toán".equalsIgnoreCase(status)) {
-                sql.append(" AND i.status = 'UNPAID'");
+                sql.append(" AND (i.status = 'UNPAID' OR i.status = 'Chưa thanh toán')");
             } else {
                 sql.append(" AND i.status = ?");
                 params.add(status);
@@ -337,8 +337,7 @@ public class InvoiceDao {
 
         List<Invoice> items = new ArrayList<>();
         int offset = (Math.max(1, page) - 1) * pageSize;
-        String dataSql = "SELECT i.*, c.name AS customer_name FROM invoices i " +
-                         "LEFT JOIN customers c ON i.customer_id = c.id " +
+        String dataSql = "SELECT i.*, c.name AS customer_name" +
                          sql.toString() + " ORDER BY i.id DESC LIMIT ? OFFSET ?";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement pstmt = conn.prepareStatement(dataSql)) {
