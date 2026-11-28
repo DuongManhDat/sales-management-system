@@ -44,6 +44,8 @@ class FifoSalesCostTest {
             stmt.executeUpdate("DELETE FROM payments");
             stmt.executeUpdate("DELETE FROM invoice_items");
             stmt.executeUpdate("DELETE FROM invoices");
+            stmt.executeUpdate("DELETE FROM order_items");
+            stmt.executeUpdate("DELETE FROM orders");
             stmt.executeUpdate("DELETE FROM stock_adjustment_items");
             stmt.executeUpdate("DELETE FROM stock_adjustments");
             stmt.executeUpdate("DELETE FROM purchase_items");

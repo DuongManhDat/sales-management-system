@@ -90,6 +90,7 @@
 
     <!-- Thao tác dưới cùng -->
     <HBox alignment="CENTER_RIGHT" spacing="12">
+        <Button fx:id="btnPaymentHistory" text="💳 Lịch sử &amp; Thu nợ" onAction="#handleOpenPaymentHistory" styleClass="btn-primary" style="-fx-background-color: #047857; -fx-text-fill: white; -fx-padding: 8 20; -fx-font-weight: bold;"/>
         <Button text="Đóng" onAction="#handleClose" styleClass="btn-secondary" style="-fx-padding: 8 28;"/>
     </HBox>
 </VBox>

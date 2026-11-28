@@ -123,6 +123,28 @@ public class FormatterUtil {
         return status;
     }
 
+    public static String formatOrderStatus(String status) {
+        if (status == null || status.trim().isEmpty()) return "Đang xử lý";
+        String s = status.trim().toUpperCase();
+        switch (s) {
+            case "PENDING":
+            case "ĐANG XỬ LÝ":
+            case "DANG XU LY":
+                return "Đang xử lý";
+            case "COMPLETED":
+            case "ĐÃ HOÀN THÀNH":
+            case "DA HOAN THANH":
+                return "Đã hoàn thành";
+            case "CANCELLED":
+            case "CANCELED":
+            case "ĐÃ HỦY":
+            case "DA HUY":
+                return "Đã hủy";
+            default:
+                return status;
+        }
+    }
+
     public static String formatInvoiceStatus(String status) {
         if (status == null || status.trim().isEmpty()) return "Đã thanh toán";
         String s = status.trim().toUpperCase();
@@ -158,7 +180,16 @@ public class FormatterUtil {
     public static String formatInvoiceStatus(com.shop.model.Invoice invoice) {
         if (invoice == null) return "";
         if (invoice.getStatus() != null && !invoice.getStatus().trim().isEmpty()) {
-            return formatInvoiceStatus(invoice.getStatus());
+            String s = invoice.getStatus().trim().toUpperCase();
+            if ("PAID".equals(s) || "ĐÃ THANH TOÁN".equals(s) || "DA THANH TOAN".equals(s)) {
+                return "Đã thanh toán";
+            }
+            if ("PARTIAL".equals(s) || "DEBT".equals(s) || "UNPAID".equals(s) || "CÒN NỢ".equals(s) || "CON NO".equals(s)) {
+                return "Còn nợ";
+            }
+            if ("CANCELLED".equals(s) || "CANCELED".equals(s) || "ĐÃ HỦY".equals(s) || "DA HUY".equals(s)) {
+                return "Đã hủy";
+            }
         }
         return invoice.getDebt() > 0 ? "Còn nợ" : "Đã thanh toán";
     }

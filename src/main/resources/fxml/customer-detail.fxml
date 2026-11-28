@@ -3,40 +3,38 @@
 <?import javafx.geometry.Insets?>
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.*?>
-<?import javafx.scene.text.Font?>
 <?import org.kordamp.ikonli.javafx.FontIcon?>
 <?import com.shop.control.PaginationControl?>
 
-<VBox spacing="24" style="-fx-background-color: #F7F6F3; -fx-padding: 32;" stylesheets="@../css/app.css" xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.shop.controller.CustomerDetailController">
-    
-    <!-- Header -->
+<VBox spacing="20" style="-fx-background-color: #F8F9FA;" stylesheets="@../css/app.css" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.shop.controller.CustomerDetailController">
+    <padding>
+        <Insets top="24" right="32" bottom="24" left="32"/>
+    </padding>
+
+    <!-- Top Action Bar -->
     <HBox alignment="CENTER_LEFT" spacing="16">
-        <Button text="← Quay lại" styleClass="btn-secondary" onAction="#handleBack"/>
-        <Label fx:id="lblCustomerName" text="Tên khách hàng" style="-fx-font-size: 24px; -fx-font-weight: bold; -fx-text-fill: #111111;"/>
+        <Button text="← Quay lại" onAction="#handleBack" styleClass="btn-secondary" style="-fx-padding: 8 16; -fx-font-weight: bold;"/>
+        <Label fx:id="lblCustomerName" text="Chi tiết khách hàng" style="-fx-font-size: 20px; -fx-font-weight: bold; -fx-text-fill: #111111;"/>
         <Region HBox.hgrow="ALWAYS"/>
-        <Button text="Sửa" styleClass="btn-outline-primary" onAction="#handleEdit">
-            <graphic>
-                <FontIcon iconLiteral="fth-edit-2"/>
-            </graphic>
-        </Button>
+        <Button text="Chỉnh sửa thông tin" onAction="#handleEdit" styleClass="btn-primary" style="-fx-padding: 8 18; -fx-font-weight: bold;"/>
     </HBox>
 
     <HBox spacing="24" VBox.vgrow="ALWAYS">
-        <!-- Left: Customer Info -->
-        <VBox spacing="16" prefWidth="300" style="-fx-background-color: #FFFFFF; -fx-padding: 24; -fx-border-color: #EAEAEA; -fx-border-width: 1; -fx-background-radius: 4; -fx-border-radius: 4;">
-            <Label text="Thông tin khách hàng" style="-fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: #111111;"/>
+        <!-- Left: Customer Profile Bento Card -->
+        <VBox spacing="16" prefWidth="320" minWidth="300" style="-fx-background-color: #FFFFFF; -fx-padding: 24; -fx-border-color: #EAEAEA; -fx-border-width: 1; -fx-background-radius: 4; -fx-border-radius: 4;">
+            <Label text="THÔNG TIN CƠ BẢN" style="-fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: #111111;"/>
             
-            <GridPane hgap="8" vgap="16">
+            <GridPane vgap="14" hgap="12">
                 <columnConstraints>
-                    <ColumnConstraints minWidth="80" />
-                    <ColumnConstraints hgrow="ALWAYS" />
+                    <ColumnConstraints minWidth="90" prefWidth="100"/>
+                    <ColumnConstraints hgrow="ALWAYS"/>
                 </columnConstraints>
                 
                 <Label text="Mã KH:" GridPane.rowIndex="0" GridPane.columnIndex="0" style="-fx-text-fill: #555555;"/>
-                <Label fx:id="lblCode" text="KH000001" GridPane.rowIndex="0" GridPane.columnIndex="1" style="-fx-font-weight: bold;"/>
+                <Label fx:id="lblCode" text="-" GridPane.rowIndex="0" GridPane.columnIndex="1" style="-fx-font-weight: bold;"/>
                 
                 <Label text="Điện thoại:" GridPane.rowIndex="1" GridPane.columnIndex="0" style="-fx-text-fill: #555555;"/>
-                <Label fx:id="lblPhone" text="0987654321" GridPane.rowIndex="1" GridPane.columnIndex="1"/>
+                <Label fx:id="lblPhone" text="-" GridPane.rowIndex="1" GridPane.columnIndex="1" style="-fx-font-weight: bold;"/>
                 
                 <Label text="Email:" GridPane.rowIndex="2" GridPane.columnIndex="0" style="-fx-text-fill: #555555;"/>
                 <Label fx:id="lblEmail" text="-" GridPane.rowIndex="2" GridPane.columnIndex="1"/>
@@ -60,7 +58,7 @@
             <Label fx:id="lblNote" text="-" wrapText="true" style="-fx-text-fill: #111111;"/>
         </VBox>
 
-        <!-- Right: Stats & History Tabs -->
+        <!-- Right: Stats & Ledger Table -->
         <VBox spacing="24" HBox.hgrow="ALWAYS">
             
             <!-- Stats Cards: 3 Thẻ Dòng Tiền & Công Nợ Minh Bạch -->
@@ -82,75 +80,34 @@
                 </VBox>
             </HBox>
 
-            <!-- History Tabs: Sổ nợ & Dòng tiền / Lịch sử trả hàng -->
-            <VBox spacing="0" VBox.vgrow="ALWAYS" style="-fx-background-color: #FFFFFF; -fx-padding: 16 20 20 20; -fx-border-color: #EAEAEA; -fx-border-width: 1; -fx-background-radius: 4; -fx-border-radius: 4;">
-                <TabPane fx:id="tabPaneCustomerHistory" tabClosingPolicy="UNAVAILABLE" VBox.vgrow="ALWAYS" style="-fx-background-color: transparent;">
-                    <tabs>
-                        <!-- Tab 1: Sổ nợ & Dòng tiền (Customer Ledger) -->
-                        <Tab text="Sổ nợ &amp; Dòng tiền">
-                            <VBox spacing="16" style="-fx-padding: 16 0 0 0;" VBox.vgrow="ALWAYS">
-                                <HBox alignment="CENTER_LEFT" spacing="12">
-                                    <Label text="Lịch sử giao dịch &amp; Biến động công nợ" style="-fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: #111111;"/>
-                                    <Region HBox.hgrow="ALWAYS"/>
-                                    <Button fx:id="btnPaymentHistory" text="Lịch sử &amp; Thu nợ" onAction="#handleOpenPaymentHistory" styleClass="btn-primary" style="-fx-background-color: #047857; -fx-text-fill: white; -fx-padding: 6 14; -fx-font-weight: bold;"/>
-                                </HBox>
-                                
-                                <TableView fx:id="ledgerTable" VBox.vgrow="ALWAYS" styleClass="flat-table">
-                                    <placeholder>
-                                        <Label text="Chưa có phát sinh giao dịch nào"/>
-                                    </placeholder>
-                                    <columns>
-                                        <TableColumn fx:id="colLedgerDate" text="Ngày giờ" prefWidth="140" style="-fx-alignment: CENTER;"/>
-                                        <TableColumn fx:id="colLedgerType" text="Loại GD" prefWidth="120" style="-fx-alignment: CENTER;"/>
-                                        <TableColumn fx:id="colLedgerDoc" text="Mã chứng từ" prefWidth="130" style="-fx-alignment: CENTER-LEFT;"/>
-                                        <TableColumn fx:id="colLedgerDebit" text="Tăng nợ (+)" prefWidth="120" style="-fx-alignment: CENTER-RIGHT;"/>
-                                        <TableColumn fx:id="colLedgerCredit" text="Giảm nợ (-)" prefWidth="120" style="-fx-alignment: CENTER-RIGHT;"/>
-                                        <TableColumn fx:id="colLedgerBalance" text="Dư nợ" prefWidth="130" style="-fx-alignment: CENTER-RIGHT;"/>
-                                        <TableColumn fx:id="colLedgerNote" text="Diễn giải" prefWidth="220" style="-fx-alignment: CENTER-LEFT;"/>
-                                    </columns>
-                                    <columnResizePolicy>
-                                        <TableView fx:constant="CONSTRAINED_RESIZE_POLICY"/>
-                                    </columnResizePolicy>
-                                </TableView>
+            <!-- Sổ nợ & Dòng tiền (Customer Ledger Flat Container) -->
+            <VBox spacing="16" VBox.vgrow="ALWAYS" style="-fx-background-color: #FFFFFF; -fx-padding: 20 24 24 24; -fx-border-color: #EAEAEA; -fx-border-width: 1; -fx-background-radius: 4; -fx-border-radius: 4;">
+                <HBox alignment="CENTER_LEFT" spacing="12">
+                    <VBox spacing="2">
+                        <Label text="SỔ NỢ &amp; DÒNG TIỀN" style="-fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: #111111;"/>
+                        <Label text="Theo dõi biến động phát sinh nợ, trả hàng và các đợt thanh toán (Double click để xem chi tiết chứng từ)" style="-fx-font-size: 12px; -fx-text-fill: #666666;"/>
+                    </VBox>
+                </HBox>
+                
+                <TableView fx:id="ledgerTable" VBox.vgrow="ALWAYS" styleClass="flat-table">
+                    <placeholder>
+                        <Label text="Chưa có phát sinh giao dịch nào"/>
+                    </placeholder>
+                    <columns>
+                        <TableColumn fx:id="colLedgerDate" text="Ngày giờ" prefWidth="140" style="-fx-alignment: CENTER;"/>
+                        <TableColumn fx:id="colLedgerType" text="Loại GD" prefWidth="120" style="-fx-alignment: CENTER;"/>
+                        <TableColumn fx:id="colLedgerDoc" text="Mã chứng từ" prefWidth="130" style="-fx-alignment: CENTER-LEFT;"/>
+                        <TableColumn fx:id="colLedgerDebit" text="Tăng nợ (+)" prefWidth="120" style="-fx-alignment: CENTER-RIGHT;"/>
+                        <TableColumn fx:id="colLedgerCredit" text="Giảm nợ (-)" prefWidth="120" style="-fx-alignment: CENTER-RIGHT;"/>
+                        <TableColumn fx:id="colLedgerBalance" text="Dư nợ" prefWidth="130" style="-fx-alignment: CENTER-RIGHT;"/>
+                        <TableColumn fx:id="colLedgerNote" text="Diễn giải" prefWidth="220" style="-fx-alignment: CENTER-LEFT;"/>
+                    </columns>
+                    <columnResizePolicy>
+                        <TableView fx:constant="CONSTRAINED_RESIZE_POLICY"/>
+                    </columnResizePolicy>
+                </TableView>
 
-                                <PaginationControl fx:id="ledgerPaginationControl"/>
-                            </VBox>
-                        </Tab>
-
-                        <!-- Tab 2: Lịch sử trả hàng -->
-                        <Tab text="Lịch sử trả hàng">
-                            <VBox spacing="16" style="-fx-padding: 16 0 0 0;" VBox.vgrow="ALWAYS">
-                                <!-- Filter Toolbar for Returns -->
-                                <HBox alignment="CENTER_LEFT" spacing="10">
-                                    <TextField fx:id="txtFilterReturnCode" promptText="Lọc mã phiếu..." prefWidth="130" styleClass="flat-input"/>
-                                    <TextField fx:id="txtFilterReturnInvoiceCode" promptText="Lọc HĐ gốc..." prefWidth="130" styleClass="flat-input"/>
-                                    <DatePicker fx:id="dpFilterReturnDate" promptText="Ngày trả (dd/MM/yyyy)" prefWidth="160" styleClass="flat-input"/>
-                                    <Button text="✕" onAction="#handleClearReturnDate" styleClass="btn-icon-square">
-                                        <tooltip><Tooltip text="Bỏ chọn lọc ngày"/></tooltip>
-                                    </Button>
-                                    <ComboBox fx:id="cbFilterReturnStatus" prefWidth="140" promptText="Trạng thái" styleClass="flat-input"/>
-                                </HBox>
-
-                                <TableView fx:id="returnInvoiceTable" VBox.vgrow="ALWAYS" styleClass="flat-table">
-                                    <placeholder>
-                                        <Label text="Không có dữ liệu trả hàng"/>
-                                    </placeholder>
-                                    <columns>
-                                        <TableColumn fx:id="colReturnCode" text="Mã phiếu" prefWidth="130" style="-fx-alignment: CENTER-LEFT;"/>
-                                        <TableColumn fx:id="colReturnInvoiceCode" text="Hóa đơn gốc" prefWidth="130" style="-fx-alignment: CENTER-LEFT;"/>
-                                        <TableColumn fx:id="colReturnDate" text="Ngày trả" prefWidth="140" style="-fx-alignment: CENTER;"/>
-                                        <TableColumn fx:id="colReturnStatus" text="Trạng thái" prefWidth="130" style="-fx-alignment: CENTER;"/>
-                                    </columns>
-                                    <columnResizePolicy>
-                                        <TableView fx:constant="CONSTRAINED_RESIZE_POLICY"/>
-                                    </columnResizePolicy>
-                                </TableView>
-
-                                <PaginationControl fx:id="returnPaginationControl"/>
-                            </VBox>
-                        </Tab>
-                    </tabs>
-                </TabPane>
+                <PaginationControl fx:id="ledgerPaginationControl"/>
             </VBox>
         </VBox>
     </HBox>

@@ -524,7 +524,7 @@ public class PosController {
             invoice.setStatus("PAID");
         }
 
-        invoice.setPaid(paid);
+        invoice.setPaid(Math.min(paid, invoice.getTotal()));
         invoice.setDebt(Math.max(0, invoice.getTotal() - paid));
 
         try {

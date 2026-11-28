@@ -1,7 +1,9 @@
 package com.shop.controller;
 
 import com.shop.dao.CustomerDao;
+import com.shop.dao.InvoiceDao;
 import com.shop.dao.InvoiceItemDao;
+import com.shop.dao.ReturnInvoiceItemDao;
 import com.shop.model.Customer;
 import com.shop.model.Invoice;
 import com.shop.model.InvoiceItem;
@@ -10,17 +12,23 @@ import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.fxml.FXML;
+import javafx.fxml.FXMLLoader;
+import javafx.scene.Parent;
+import javafx.scene.Scene;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.cell.PropertyValueFactory;
+import javafx.stage.Modality;
 import javafx.stage.Stage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.sql.SQLException;
 import java.text.DecimalFormat;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -51,10 +59,16 @@ public class InvoiceDetailController {
     @FXML private Label lblPaid;
     @FXML private Label lblDebt;
 
+    @FXML private Button btnPaymentHistory;
+
     private final InvoiceItemDao invoiceItemDao = new InvoiceItemDao();
-    private final com.shop.dao.ReturnInvoiceItemDao returnInvoiceItemDao = new com.shop.dao.ReturnInvoiceItemDao();
+    private final ReturnInvoiceItemDao returnInvoiceItemDao = new ReturnInvoiceItemDao();
     private final CustomerDao customerDao = new CustomerDao();
-    private final java.util.Map<Integer, Integer> alreadyReturnedMap = new java.util.HashMap<>();
+    private final InvoiceDao invoiceDao = new InvoiceDao();
+    private final Map<Integer, Integer> alreadyReturnedMap = new HashMap<>();
+
+    private Invoice currentInvoice;
+    private boolean dataChanged = false;
 
     @FXML
     public void initialize() {
@@ -150,47 +164,59 @@ public class InvoiceDetailController {
     }
 
     public void setInvoice(Invoice invoice) {
-        if (invoice == null) return;
+        this.currentInvoice = invoice;
+        refreshInvoiceDisplay();
+    }
 
-        lblCode.setText(invoice.getCode());
-        lblDate.setText(FormatterUtil.formatDateToDdMmYyyy(invoice.getInvoiceDate()));
+    public boolean isDataChanged() {
+        return dataChanged;
+    }
+
+    private void refreshInvoiceDisplay() {
+        if (currentInvoice == null) return;
+
+        lblCode.setText(currentInvoice.getCode());
+        lblDate.setText(FormatterUtil.formatDateToDdMmYyyy(currentInvoice.getInvoiceDate()));
 
         // Thông tin khách hàng
-        String customerName = invoice.getCustomerName();
+        String customerName = currentInvoice.getCustomerName();
         if (customerName == null || customerName.trim().isEmpty()) {
-            customerName = "KH #" + invoice.getCustomerId();
+            customerName = "KH #" + currentInvoice.getCustomerId();
         }
         lblCustomer.setText(customerName);
 
         try {
-            Customer c = customerDao.findById(invoice.getCustomerId());
+            Customer c = customerDao.findById(currentInvoice.getCustomerId());
             if (c != null && c.getPhone() != null && !c.getPhone().trim().isEmpty()) {
                 lblPhone.setText(c.getPhone());
             } else {
                 lblPhone.setText("—");
             }
         } catch (SQLException e) {
-            log.warn("Không thể tìm số điện thoại của khách hàng ID={}: {}", invoice.getCustomerId(), e.getMessage());
+            log.warn("Không thể tìm số điện thoại của khách hàng ID={}: {}", currentInvoice.getCustomerId(), e.getMessage());
             lblPhone.setText("—");
         }
 
         // Trạng thái hóa đơn
-        lblStatus.setText(FormatterUtil.formatInvoiceStatus(invoice));
-        if (invoice.getDebt() <= 0) {
+        String statusText = FormatterUtil.formatInvoiceStatus(currentInvoice);
+        lblStatus.setText(statusText);
+        if ("Đã thanh toán".equalsIgnoreCase(statusText)) {
             lblStatus.setStyle("-fx-background-color: #DEF7EC; -fx-text-fill: #03543F; -fx-padding: 4 12; -fx-background-radius: 4; -fx-font-weight: bold;");
+        } else if ("Đã hủy".equalsIgnoreCase(statusText)) {
+            lblStatus.setStyle("-fx-background-color: #F3F4F6; -fx-text-fill: #4B5563; -fx-padding: 4 12; -fx-background-radius: 4; -fx-font-weight: bold;");
         } else {
             lblStatus.setStyle("-fx-background-color: #FDE8E8; -fx-text-fill: #9B1C1C; -fx-padding: 4 12; -fx-background-radius: 4; -fx-font-weight: bold;");
         }
 
         // Tóm tắt tài chính
-        lblSubtotal.setText(CURRENCY_FORMAT.format(invoice.getSubtotal()) + " đ");
-        lblDiscount.setText(CURRENCY_FORMAT.format(invoice.getDiscountAmt()) + " đ");
-        lblTotal.setText(CURRENCY_FORMAT.format(invoice.getTotal()) + " đ");
-        lblPaid.setText(CURRENCY_FORMAT.format(invoice.getPaid()) + " đ");
-        lblDebt.setText(CURRENCY_FORMAT.format(invoice.getDebt()) + " đ");
+        lblSubtotal.setText(CURRENCY_FORMAT.format(currentInvoice.getSubtotal()) + " đ");
+        lblDiscount.setText(CURRENCY_FORMAT.format(currentInvoice.getDiscountAmt()) + " đ");
+        lblTotal.setText(CURRENCY_FORMAT.format(currentInvoice.getTotal()) + " đ");
+        lblPaid.setText(CURRENCY_FORMAT.format(currentInvoice.getPaid()) + " đ");
+        lblDebt.setText(CURRENCY_FORMAT.format(currentInvoice.getDebt()) + " đ");
 
         // Tải danh sách chi tiết các mặt hàng
-        loadInvoiceItems(invoice.getId());
+        loadInvoiceItems(currentInvoice.getId());
     }
 
     private void loadInvoiceItems(int invoiceId) {
@@ -203,6 +229,42 @@ public class InvoiceDetailController {
             tableItems.setItems(FXCollections.observableArrayList(items));
         } catch (SQLException e) {
             log.error("Lỗi khi tải chi tiết các mặt hàng của hóa đơn ID={}: {}", invoiceId, e.getMessage(), e);
+        }
+    }
+
+    @FXML
+    private void handleOpenPaymentHistory() {
+        if (currentInvoice == null) return;
+        try {
+            Stage currentStage = (Stage) lblCode.getScene().getWindow();
+            javafx.stage.Window ownerWindow = currentStage != null ? currentStage.getOwner() : null;
+
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("/fxml/invoice-payment-history-dialog.fxml"));
+            Parent root = loader.load();
+            InvoicePaymentHistoryController controller = loader.getController();
+            controller.setInvoice(currentInvoice);
+
+            Stage stage = new Stage();
+            stage.setTitle("Lịch sử thanh toán & Thu nợ - " + currentInvoice.getCode());
+            stage.initModality(Modality.APPLICATION_MODAL);
+            if (ownerWindow != null) {
+                stage.initOwner(ownerWindow);
+            }
+            stage.setScene(new Scene(root));
+
+            // Đóng popup chi tiết hóa đơn hiện tại để chỉ có 1 popup hiển thị tại một thời điểm
+            if (currentStage != null) {
+                currentStage.close();
+            }
+
+            stage.show();
+            stage.setOnHidden(ev -> {
+                if (controller.isPaymentRecorded()) {
+                    this.dataChanged = true;
+                }
+            });
+        } catch (Exception e) {
+            log.error("Lỗi khi mở lịch sử thanh toán từ chi tiết hóa đơn: {}", e.getMessage(), e);
         }
     }
 

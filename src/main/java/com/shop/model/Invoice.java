@@ -14,6 +14,10 @@ public class Invoice {
     private String status;
     private String customerName;
     private String deliveryDate;
+    private Integer orderId;
+
+    public Integer getOrderId() { return orderId; }
+    public void setOrderId(Integer orderId) { this.orderId = orderId; }
 
     public int getId() { return id; }
     public void setId(int id) { this.id = id; }

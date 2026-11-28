@@ -13,6 +13,10 @@ import javafx.collections.ObservableList;
 import javafx.fxml.FXML;
 import javafx.scene.control.*;
 import javafx.scene.layout.VBox;
+import javafx.fxml.FXMLLoader;
+import javafx.scene.Parent;
+import javafx.scene.Scene;
+import javafx.stage.Modality;
 import javafx.stage.Stage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -44,6 +48,7 @@ public class InvoicePaymentHistoryController {
     @FXML private TextField txtPaymentNote;
     @FXML private Button btnQuickPayAll;
     @FXML private Button btnConfirmPayment;
+    @FXML private Button btnViewInvoiceDetail;
 
     private final PaymentDao paymentDao = new PaymentDao();
     private final InvoiceDao invoiceDao = new InvoiceDao();
@@ -312,6 +317,42 @@ public class InvoicePaymentHistoryController {
                 showAlert(Alert.AlertType.ERROR, "Lỗi hủy thanh toán", "Không thể hủy đợt thu: " + e.getMessage());
             }
         });
+    }
+
+    @FXML
+    private void handleViewInvoiceDetail() {
+        if (currentInvoice == null) return;
+        try {
+            Stage currentStage = (Stage) lblHeaderSubtitle.getScene().getWindow();
+            javafx.stage.Window ownerWindow = currentStage != null ? currentStage.getOwner() : null;
+
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("/fxml/invoice-detail-dialog.fxml"));
+            Parent root = loader.load();
+            InvoiceDetailController controller = loader.getController();
+            controller.setInvoice(currentInvoice);
+
+            Stage stage = new Stage();
+            stage.setTitle("Chi tiết hóa đơn - " + currentInvoice.getCode());
+            stage.initModality(Modality.APPLICATION_MODAL);
+            if (ownerWindow != null) {
+                stage.initOwner(ownerWindow);
+            }
+            stage.setScene(new Scene(root));
+
+            // Đóng popup lịch sử thu nợ hiện tại để chỉ có 1 popup hiển thị tại một thời điểm
+            if (currentStage != null) {
+                currentStage.close();
+            }
+
+            stage.show();
+            stage.setOnHidden(ev -> {
+                if (controller.isDataChanged()) {
+                    this.paymentRecorded = true;
+                }
+            });
+        } catch (Exception e) {
+            log.error("Lỗi khi mở chi tiết hóa đơn từ lịch sử thu nợ: {}", e.getMessage(), e);
+        }
     }
 
     @FXML

@@ -79,6 +79,8 @@
 
     <!-- Footer actions -->
     <HBox alignment="CENTER_RIGHT" spacing="12">
+        <Button fx:id="btnViewInvoiceDetail" text="🔍 Xem chi tiết hóa đơn" onAction="#handleViewInvoiceDetail" styleClass="btn-secondary" style="-fx-padding: 8 18; -fx-font-weight: bold;"/>
+        <Region HBox.hgrow="ALWAYS"/>
         <Button fx:id="btnConfirmPayment" text="💵 Xác nhận thu nợ" onAction="#handleConfirmPayment" styleClass="btn-primary" style="-fx-background-color: #047857; -fx-text-fill: white; -fx-padding: 8 22; -fx-font-weight: bold;"/>
         <Button text="Đóng" onAction="#handleClose" styleClass="btn-secondary" style="-fx-padding: 8 26;"/>
     </HBox>

@@ -1,7 +1,7 @@
 package com.shop.controller;
 
-import com.shop.dao.InvoiceDao;
-import com.shop.model.Invoice;
+import com.shop.dao.OrderDao;
+import com.shop.model.Order;
 import com.shop.control.PaginationControl;
 import com.shop.model.common.PageResult;
 import com.shop.service.SalesService;
@@ -19,7 +19,6 @@ import java.sql.SQLException;
 import java.text.DecimalFormat;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
-import java.util.List;
 
 public class OrderListController {
     private static final Logger log = LoggerFactory.getLogger(OrderListController.class);
@@ -28,19 +27,19 @@ public class OrderListController {
     @FXML private TextField searchField;
     @FXML private DatePicker dateFilter;
     @FXML private ComboBox<String> statusFilter;
-    @FXML private TableView<Invoice> orderTable;
-    @FXML private TableColumn<Invoice, String> colCode;
-    @FXML private TableColumn<Invoice, String> colDate;
-    @FXML private TableColumn<Invoice, String> colDelivery;
-    @FXML private TableColumn<Invoice, String> colCustomer;
-    @FXML private TableColumn<Invoice, Number> colTotal;
-    @FXML private TableColumn<Invoice, Number> colPaid;
-    @FXML private TableColumn<Invoice, String> colStatus;
+    @FXML private TableView<Order> orderTable;
+    @FXML private TableColumn<Order, String> colCode;
+    @FXML private TableColumn<Order, String> colDate;
+    @FXML private TableColumn<Order, String> colDelivery;
+    @FXML private TableColumn<Order, String> colCustomer;
+    @FXML private TableColumn<Order, Number> colTotal;
+    @FXML private TableColumn<Order, Number> colPaid;
+    @FXML private TableColumn<Order, String> colStatus;
     @FXML private PaginationControl paginationControl;
     private int currentPage = 1;
     private static final int PAGE_SIZE = 15;
 
-    private final InvoiceDao invoiceDao = new InvoiceDao();
+    private final OrderDao orderDao = new OrderDao();
     private final SalesService salesService = new SalesService();
 
     @FXML
@@ -52,7 +51,7 @@ public class OrderListController {
 
         colCode.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getCode()));
         colDate.setCellValueFactory(d -> new SimpleStringProperty(
-                FormatterUtil.formatDateToDdMmYyyy(d.getValue().getInvoiceDate())));
+                FormatterUtil.formatDateToDdMmYyyy(d.getValue().getOrderDate())));
         colDelivery.setCellValueFactory(d -> {
             String date = d.getValue().getDeliveryDate();
             return new SimpleStringProperty(date != null && !date.isEmpty()
@@ -64,14 +63,14 @@ public class OrderListController {
                     ? name : "KH#" + d.getValue().getCustomerId());
         });
         colTotal.setCellValueFactory(d -> new SimpleLongProperty(d.getValue().getTotal()));
-        colPaid.setCellValueFactory(d -> new SimpleLongProperty(d.getValue().getPaid()));
+        colPaid.setCellValueFactory(d -> new SimpleLongProperty(d.getValue().getDeposit()));
 
         // Format tiền tệ chia đơn vị và kết thúc bằng đ
         colTotal.setCellFactory(col -> createCurrencyCell());
         colPaid.setCellFactory(col -> createCurrencyCell());
 
         colStatus.setCellValueFactory(d -> new SimpleStringProperty(
-                FormatterUtil.formatInvoiceStatus(d.getValue().getStatus())));
+                FormatterUtil.formatOrderStatus(d.getValue().getStatus())));
         colStatus.setCellFactory(com.shop.util.StatusBadge.createCellFactory());
 
         paginationControl.setPageSize(PAGE_SIZE);
@@ -114,7 +113,7 @@ public class OrderListController {
         });
     }
 
-    private TableCell<Invoice, Number> createCurrencyCell() {
+    private TableCell<Order, Number> createCurrencyCell() {
         return new TableCell<>() {
             @Override
             protected void updateItem(Number item, boolean empty) {
@@ -149,7 +148,7 @@ public class OrderListController {
             if (dateFilter != null && dateFilter.getValue() != null) {
                 dateParam = dateFilter.getValue().format(DateTimeFormatter.ISO_LOCAL_DATE);
             }
-            PageResult<Invoice> pageResult = invoiceDao.findPagedOrders(keyword, dbStatus, dateParam, currentPage, PAGE_SIZE);
+            PageResult<Order> pageResult = orderDao.findPagedOrders(keyword, dbStatus, dateParam, currentPage, PAGE_SIZE);
             orderTable.setItems(FXCollections.observableArrayList(pageResult.getItems()));
             if (paginationControl != null) {
                 paginationControl.updateState(pageResult.getPageIndex(), pageResult.getPageSize(), pageResult.getTotalItems());
@@ -161,7 +160,7 @@ public class OrderListController {
 
     @FXML
     private void completeOrder() {
-        Invoice selected = orderTable.getSelectionModel().getSelectedItem();
+        Order selected = orderTable.getSelectionModel().getSelectedItem();
         if (selected == null) {
             showAlert("Chưa chọn đơn", "Vui lòng chọn 1 đơn để hoàn thành.");
             return;
@@ -171,8 +170,12 @@ public class OrderListController {
             return;
         }
         try {
-            salesService.completeOrder(selected.getId());
-            showAlert("Thành công", "Đã hoàn thành đơn " + selected.getCode() + ". Hàng đã xuất kho.");
+            com.shop.model.Invoice inv = salesService.completeOrder(selected.getId());
+            String successMsg = "Đã hoàn thành đơn " + selected.getCode() + ". Hàng đã xuất kho.";
+            if (inv != null) {
+                successMsg += "\nĐã tạo hóa đơn bán hàng " + inv.getCode();
+            }
+            showAlert("Thành công", successMsg);
             loadOrders();
         } catch (IllegalArgumentException e) {
             showAlert("Không hợp lệ", e.getMessage());
@@ -184,7 +187,7 @@ public class OrderListController {
 
     @FXML
     private void cancelOrder() {
-        Invoice selected = orderTable.getSelectionModel().getSelectedItem();
+        Order selected = orderTable.getSelectionModel().getSelectedItem();
         if (selected == null) {
             showAlert("Chưa chọn đơn", "Vui lòng chọn 1 đơn để hủy.");
             return;

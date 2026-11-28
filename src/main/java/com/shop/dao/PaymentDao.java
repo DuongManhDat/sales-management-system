@@ -12,9 +12,13 @@ import java.util.List;
 
 public class PaymentDao {
     public void insert(Connection conn, Payment payment) throws SQLException {
-        String query = "INSERT INTO payments (invoice_id, amount, payment_date, note, status, cancelled_at, cancel_reason, payment_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+        String query = "INSERT INTO payments (invoice_id, amount, payment_date, note, status, cancelled_at, cancel_reason, payment_type, order_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
         try (PreparedStatement pstmt = conn.prepareStatement(query, Statement.RETURN_GENERATED_KEYS)) {
-            pstmt.setInt(1, payment.getInvoiceId());
+            if (payment.getInvoiceId() > 0) {
+                pstmt.setInt(1, payment.getInvoiceId());
+            } else {
+                pstmt.setNull(1, java.sql.Types.INTEGER);
+            }
             pstmt.setLong(2, payment.getAmount());
             pstmt.setString(3, payment.getPaymentDate());
             pstmt.setString(4, payment.getNote());
@@ -22,6 +26,11 @@ public class PaymentDao {
             pstmt.setString(6, payment.getCancelledAt());
             pstmt.setString(7, payment.getCancelReason());
             pstmt.setString(8, payment.getPaymentType() != null ? payment.getPaymentType() : "PAYMENT");
+            if (payment.getOrderId() != null) {
+                pstmt.setInt(9, payment.getOrderId());
+            } else {
+                pstmt.setNull(9, java.sql.Types.INTEGER);
+            }
             pstmt.executeUpdate();
             try (ResultSet generatedKeys = pstmt.getGeneratedKeys()) {
                 if (generatedKeys.next()) {

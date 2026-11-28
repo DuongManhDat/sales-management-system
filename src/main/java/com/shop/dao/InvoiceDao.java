@@ -9,8 +9,8 @@ import java.util.List;
 
 public class InvoiceDao {
     public void insert(Connection conn, Invoice invoice) throws SQLException {
-        String query = "INSERT INTO invoices (code, customer_id, invoice_date, subtotal, discount_pct, discount_amt, total, paid, debt, status, delivery_date) " +
-                       "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        String query = "INSERT INTO invoices (code, customer_id, invoice_date, subtotal, discount_pct, discount_amt, total, paid, debt, status, delivery_date, order_id) " +
+                       "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         try (PreparedStatement pstmt = conn.prepareStatement(query, Statement.RETURN_GENERATED_KEYS)) {
             pstmt.setString(1, invoice.getCode());
             pstmt.setInt(2, invoice.getCustomerId());
@@ -23,6 +23,11 @@ public class InvoiceDao {
             pstmt.setLong(9, invoice.getDebt());
             pstmt.setString(10, invoice.getStatus());
             pstmt.setString(11, invoice.getDeliveryDate());
+            if (invoice.getOrderId() != null) {
+                pstmt.setInt(12, invoice.getOrderId());
+            } else {
+                pstmt.setNull(12, Types.INTEGER);
+            }
             pstmt.executeUpdate();
             
             try (ResultSet generatedKeys = pstmt.getGeneratedKeys()) {
@@ -422,6 +427,13 @@ public class InvoiceDao {
         invoice.setStatus(rs.getString("status"));
         try {
             invoice.setDeliveryDate(rs.getString("delivery_date"));
+        } catch (SQLException ignored) {
+        }
+        try {
+            int ordId = rs.getInt("order_id");
+            if (!rs.wasNull()) {
+                invoice.setOrderId(ordId);
+            }
         } catch (SQLException ignored) {
         }
         try {

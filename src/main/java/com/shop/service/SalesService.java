@@ -8,6 +8,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
@@ -20,6 +21,8 @@ public class SalesService {
     private ReturnInvoiceItemDao returnInvoiceItemDao = new ReturnInvoiceItemDao();
     private PaymentDao paymentDao = new PaymentDao();
     private InventoryBatchDao inventoryBatchDao = new InventoryBatchDao();
+    private OrderDao orderDao = new OrderDao();
+    private OrderItemDao orderItemDao = new OrderItemDao();
 
     private long calculateFifoCostAndDeductBatches(Connection conn, int productId, int qtyToSell) throws SQLException {
         if (qtyToSell <= 0) return 0;
@@ -91,6 +94,17 @@ public class SalesService {
             }
             invoiceItemDao.insertAll(conn, items);
 
+            // Ghi nhận thanh toán tại quầy vào bảng payments nếu khách có trả tiền
+            if (invoice.getPaid() > 0) {
+                Payment payment = new Payment();
+                payment.setInvoiceId(invoice.getId());
+                payment.setAmount(Math.min(invoice.getPaid(), invoice.getTotal()));
+                payment.setPaymentDate(currentTime);
+                payment.setNote("Thanh toán tại quầy HĐ " + invoice.getCode());
+                payment.setPaymentType("POS_PAYMENT");
+                paymentDao.insert(conn, payment);
+            }
+
             conn.commit();
         } catch (SQLException e) {
             if (conn != null) {
@@ -105,31 +119,26 @@ public class SalesService {
         }
     }
 
-    public void createOrder(Invoice invoice, List<InvoiceItem> items) throws SQLException {
-        createOrder(invoice, items, 0L);
-    }
-
-    public void createOrder(Invoice invoice, List<InvoiceItem> items, long depositAmount) throws SQLException {
+    public void createOrder(com.shop.model.Order order, List<com.shop.model.OrderItem> items, long depositAmount) throws SQLException {
         Connection conn = null;
         try {
             conn = DBConnection.getConnection();
             conn.setAutoCommit(false);
 
             String currentTime = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new Date());
-            if (invoice.getCode() == null || invoice.getCode().trim().isEmpty()) {
-                invoice.setCode("DH" + new SimpleDateFormat("yyMMddHHmmss").format(new Date()) + String.format("%03d", (int)(System.currentTimeMillis() % 1000)));
+            if (order.getCode() == null || order.getCode().trim().isEmpty()) {
+                order.setCode("DH" + new SimpleDateFormat("yyMMddHHmmss").format(new Date()) + String.format("%03d", (int)(System.currentTimeMillis() % 1000)));
             }
-            if (invoice.getInvoiceDate() == null || invoice.getInvoiceDate().trim().isEmpty()) {
-                invoice.setInvoiceDate(currentTime);
+            if (order.getOrderDate() == null || order.getOrderDate().trim().isEmpty()) {
+                order.setOrderDate(currentTime);
             }
 
-            long paid = Math.max(0, depositAmount);
-            invoice.setPaid(paid);
-            invoice.setDebt(invoice.getTotal() - paid);
-            invoice.setStatus("PENDING");
+            long deposit = Math.max(0, depositAmount);
+            order.setDeposit(deposit);
+            order.setStatus("PENDING");
 
             // Kiểm tra tồn kho khả dụng TRƯỚC khi lưu
-            for (InvoiceItem item : items) {
+            for (com.shop.model.OrderItem item : items) {
                 double available = productDao.getAvailableQty(conn, item.getProductId());
                 if (item.getQty() > available) {
                     Product p = productDao.getById(conn, item.getProductId());
@@ -139,23 +148,22 @@ public class SalesService {
                 }
             }
 
-            invoiceDao.insert(conn, invoice);
+            orderDao.insert(conn, order);
 
-            for (InvoiceItem item : items) {
-                item.setInvoiceId(invoice.getId());
-                item.setCostPrice(0);
+            for (com.shop.model.OrderItem item : items) {
+                item.setOrderId(order.getId());
                 productDao.increaseReservedQty(conn, item.getProductId(), item.getQty());
             }
-            invoiceItemDao.insertAll(conn, items);
+            orderItemDao.insertAll(conn, items);
 
-            if (depositAmount > 0) {
-                Payment deposit = new Payment();
-                deposit.setInvoiceId(invoice.getId());
-                deposit.setAmount(depositAmount);
-                deposit.setPaymentDate(currentTime);
-                deposit.setNote("Tiền cọc đặt hàng " + invoice.getCode());
-                deposit.setPaymentType("DEPOSIT");
-                paymentDao.insert(conn, deposit);
+            if (deposit > 0) {
+                Payment payment = new Payment();
+                payment.setOrderId(order.getId());
+                payment.setAmount(deposit);
+                payment.setPaymentDate(currentTime);
+                payment.setNote("Tiền cọc đặt hàng " + order.getCode());
+                payment.setPaymentType("DEPOSIT");
+                paymentDao.insert(conn, payment);
             }
 
             conn.commit();
@@ -170,45 +178,108 @@ public class SalesService {
         }
     }
 
-    public void completeOrder(int invoiceId) throws SQLException {
+    public void createOrder(Invoice invoice, List<InvoiceItem> items) throws SQLException {
+        createOrder(invoice, items, 0L);
+    }
+
+    public void createOrder(Invoice invoice, List<InvoiceItem> items, long depositAmount) throws SQLException {
+        com.shop.model.Order order = new com.shop.model.Order();
+        order.setCode(invoice.getCode());
+        order.setCustomerId(invoice.getCustomerId());
+        order.setOrderDate(invoice.getInvoiceDate());
+        order.setDeliveryDate(invoice.getDeliveryDate());
+        order.setSubtotal(invoice.getSubtotal());
+        order.setDiscountPct(invoice.getDiscountPct());
+        order.setDiscountAmt(invoice.getDiscountAmt());
+        order.setTotal(invoice.getTotal());
+
+        List<com.shop.model.OrderItem> orderItems = new ArrayList<>();
+        for (InvoiceItem ii : items) {
+            com.shop.model.OrderItem oi = new com.shop.model.OrderItem(ii.getProductId(), ii.getQty(), ii.getSalePrice(), ii.getAmount());
+            orderItems.add(oi);
+        }
+
+        createOrder(order, orderItems, depositAmount);
+        invoice.setId(order.getId());
+        invoice.setCode(order.getCode());
+        invoice.setPaid(order.getDeposit());
+        invoice.setDebt(order.getTotal() - order.getDeposit());
+        invoice.setStatus(order.getStatus());
+    }
+
+    public Invoice completeOrder(int orderId) throws SQLException {
         Connection conn = null;
         try {
             conn = DBConnection.getConnection();
             conn.setAutoCommit(false);
 
-            Invoice invoice = invoiceDao.findById(conn, invoiceId);
-            if (invoice == null) throw new IllegalArgumentException("Đơn hàng #" + invoiceId + " không tồn tại.");
-            if (!"PENDING".equals(invoice.getStatus()))
-                throw new IllegalArgumentException("Chỉ hoàn thành đơn PENDING. Trạng thái hiện tại: " + invoice.getStatus());
+            com.shop.model.Order order = orderDao.findById(conn, orderId);
+            if (order == null) throw new IllegalArgumentException("Đơn hàng #" + orderId + " không tồn tại.");
+            if (!"PENDING".equals(order.getStatus()))
+                throw new IllegalArgumentException("Chỉ hoàn thành đơn PENDING. Trạng thái hiện tại: " + order.getStatus());
 
-            List<InvoiceItem> items = invoiceItemDao.findByInvoiceId(conn, invoiceId);
+            List<com.shop.model.OrderItem> items = orderItemDao.findByOrderId(conn, orderId);
             String currentTime = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new Date());
 
-            for (InvoiceItem item : items) {
-                long costPrice = calculateFifoCostAndDeductBatches(conn, item.getProductId(), (int) item.getQty());
-                item.setCostPrice(costPrice);
-                String updateItemCostSql = "UPDATE invoice_items SET cost_price = ? WHERE id = ?";
-                try (PreparedStatement updateStmt = conn.prepareStatement(updateItemCostSql)) {
-                    updateStmt.setLong(1, costPrice);
-                    updateStmt.setInt(2, item.getId());
-                    updateStmt.executeUpdate();
-                }
+            // 1. Tạo hóa đơn mới từ đơn đặt hàng
+            Invoice invoice = new Invoice();
+            invoice.setCode("HD" + new SimpleDateFormat("yyMMddHHmmss").format(new Date()) + String.format("%03d", (int)(System.currentTimeMillis() % 1000)));
+            invoice.setCustomerId(order.getCustomerId());
+            invoice.setInvoiceDate(currentTime);
+            invoice.setSubtotal(order.getSubtotal());
+            invoice.setDiscountPct(order.getDiscountPct());
+            invoice.setDiscountAmt(order.getDiscountAmt());
+            invoice.setTotal(order.getTotal());
+            invoice.setPaid(order.getDeposit());
+            long debt = Math.max(0, order.getTotal() - order.getDeposit());
+            invoice.setDebt(debt);
+            invoice.setStatus(debt <= 0 ? "PAID" : "PARTIAL");
+            invoice.setDeliveryDate(order.getDeliveryDate());
+            invoice.setOrderId(order.getId());
+
+            invoiceDao.insert(conn, invoice);
+
+            // 2. Chuyển chi tiết đơn hàng sang chi tiết hóa đơn & trừ kho
+            List<InvoiceItem> invoiceItems = new ArrayList<>();
+            for (com.shop.model.OrderItem item : items) {
+                long costPrice = calculateFifoCostAndDeductBatches(conn, item.getProductId(), item.getQty());
+
+                InvoiceItem ii = new InvoiceItem();
+                ii.setInvoiceId(invoice.getId());
+                ii.setProductId(item.getProductId());
+                ii.setQty(item.getQty());
+                ii.setSalePrice(item.getSalePrice());
+                ii.setAmount(item.getAmount());
+                ii.setCostPrice(costPrice);
+                invoiceItems.add(ii);
 
                 productDao.decreaseStock(conn, item.getProductId(), item.getQty());
                 productDao.decreaseReservedQty(conn, item.getProductId(), item.getQty());
+
                 StockMovement movement = new StockMovement();
                 movement.setProductId(item.getProductId());
                 movement.setType("OUT");
                 movement.setQtyChange(-item.getQty());
                 movement.setStockAfter(0);
                 movement.setRefType("ORDER");
-                movement.setRefId(invoiceId);
+                movement.setRefId(orderId);
                 movement.setCreatedAt(currentTime);
                 stockMovementDao.insert(conn, movement);
             }
+            invoiceItemDao.insertAll(conn, invoiceItems);
 
-            invoiceDao.updatePaymentStatus(conn, invoiceId, invoice.getPaid(), invoice.getDebt(), "COMPLETED");
+            // 3. Cập nhật các bản ghi thanh toán đặt cọc sang invoice_id này
+            try (PreparedStatement updatePaymentStmt = conn.prepareStatement("UPDATE payments SET invoice_id = ? WHERE order_id = ?")) {
+                updatePaymentStmt.setInt(1, invoice.getId());
+                updatePaymentStmt.setInt(2, orderId);
+                updatePaymentStmt.executeUpdate();
+            }
+
+            // 4. Cập nhật trạng thái đơn hàng sang COMPLETED
+            orderDao.updateStatus(conn, orderId, "COMPLETED");
+
             conn.commit();
+            return invoice;
         } catch (SQLException | IllegalArgumentException e) {
             if (conn != null) conn.rollback();
             throw e;
@@ -220,23 +291,23 @@ public class SalesService {
         }
     }
 
-    public void cancelOrder(int invoiceId) throws SQLException {
+    public void cancelOrder(int orderId) throws SQLException {
         Connection conn = null;
         try {
             conn = DBConnection.getConnection();
             conn.setAutoCommit(false);
 
-            Invoice invoice = invoiceDao.findById(conn, invoiceId);
-            if (invoice == null) throw new IllegalArgumentException("Đơn hàng #" + invoiceId + " không tồn tại.");
-            if (!"PENDING".equals(invoice.getStatus()))
-                throw new IllegalArgumentException("Chỉ hủy đơn PENDING. Trạng thái hiện tại: " + invoice.getStatus());
+            com.shop.model.Order order = orderDao.findById(conn, orderId);
+            if (order == null) throw new IllegalArgumentException("Đơn hàng #" + orderId + " không tồn tại.");
+            if (!"PENDING".equals(order.getStatus()))
+                throw new IllegalArgumentException("Chỉ hủy đơn PENDING. Trạng thái hiện tại: " + order.getStatus());
 
-            List<InvoiceItem> items = invoiceItemDao.findByInvoiceId(conn, invoiceId);
-            for (InvoiceItem item : items) {
+            List<com.shop.model.OrderItem> items = orderItemDao.findByOrderId(conn, orderId);
+            for (com.shop.model.OrderItem item : items) {
                 productDao.decreaseReservedQty(conn, item.getProductId(), item.getQty());
             }
 
-            invoiceDao.updatePaymentStatus(conn, invoiceId, invoice.getPaid(), invoice.getDebt(), "CANCELLED");
+            orderDao.updateStatus(conn, orderId, "CANCELLED");
             conn.commit();
         } catch (SQLException | IllegalArgumentException e) {
             if (conn != null) conn.rollback();

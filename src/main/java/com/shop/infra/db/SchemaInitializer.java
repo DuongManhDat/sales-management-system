@@ -48,6 +48,8 @@ public class SchemaInitializer {
             executeMigration(conn, stmt, appliedVersions, "V7", "/db/migration/V7__DatHang_Schema.sql");
             executeMigration(conn, stmt, appliedVersions, "V8", "/db/migration/V8__ReturnInvoice_Cancel_Schema.sql");
             executeMigration(conn, stmt, appliedVersions, "V9", "/db/migration/V9__StockAdjustment_Cancel_Schema.sql");
+            executeMigration(conn, stmt, appliedVersions, "V10", "/db/migration/V10__Sync_Pos_Payments_Schema.sql");
+            executeMigration(conn, stmt, appliedVersions, "V11", "/db/migration/V11__Separate_Orders_And_Invoices.sql");
 
         } catch (Exception e) {
             logger.error("Failed to initialize database schema", e);

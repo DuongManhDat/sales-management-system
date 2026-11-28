@@ -10,6 +10,10 @@ public class Payment {
     private String cancelledAt;
     private String cancelReason;
     private String paymentType = "PAYMENT";
+    private Integer orderId;
+
+    public Integer getOrderId() { return orderId; }
+    public void setOrderId(Integer orderId) { this.orderId = orderId; }
 
     public int getId() { return id; }
     public void setId(int id) { this.id = id; }
